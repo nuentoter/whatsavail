@@ -7,6 +7,7 @@ enum class WifiSecurity(val label: String) {
 }
 
 data class WifiNetwork(
+    val localIdentifier: String,
     val ssid: String,
     val rssiDbm: Int,
     val frequencyMhz: Int,
