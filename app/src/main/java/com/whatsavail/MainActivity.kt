@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.wifi.WifiManager
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,15 +27,23 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.whatsavail.data.WifiHistoryItem
+import com.whatsavail.data.WifiObservationRepository
+import com.whatsavail.data.WhatsAvailDatabase
+import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
@@ -52,9 +60,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         wifiScanner = AndroidWifiScanner(this)
+        val repository = WifiObservationRepository(
+            WhatsAvailDatabase.getInstance(this).wifiObservationDao()
+        )
         setContent {
             MaterialTheme {
-                WhatsAvailApp(wifiScanner)
+                WhatsAvailApp(wifiScanner, repository)
             }
         }
     }
@@ -71,7 +82,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun WhatsAvailApp(wifiScanner: AndroidWifiScanner) {
+private fun WhatsAvailApp(
+    wifiScanner: AndroidWifiScanner,
+    repository: WifiObservationRepository
+) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Map) }
 
     Scaffold(
@@ -96,9 +110,9 @@ private fun WhatsAvailApp(wifiScanner: AndroidWifiScanner) {
         ) {
             when (selectedTab) {
                 AppTab.Map -> MapPlaceholder()
-                AppTab.Nearby -> NearbyPage(wifiScanner)
-                AppTab.History -> HistoryPlaceholder()
-                AppTab.Settings -> SettingsPlaceholder()
+                AppTab.Nearby -> NearbyPage(wifiScanner, repository)
+                AppTab.History -> HistoryPage(repository)
+                AppTab.Settings -> SettingsPage(repository)
             }
         }
     }
@@ -148,13 +162,17 @@ private fun InfoCard(title: String, description: String) {
 }
 
 @Composable
-private fun NearbyPage(wifiScanner: AndroidWifiScanner) {
+private fun NearbyPage(
+    wifiScanner: AndroidWifiScanner,
+    repository: WifiObservationRepository
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var scanMessage by rememberSaveable {
         mutableStateOf("No Wi-Fi scan has been run yet.")
     }
     var isScanning by rememberSaveable { mutableStateOf(false) }
-    var networks by rememberSaveable { mutableStateOf(emptyList<WifiNetwork>()) }
+    var networks by remember { mutableStateOf(emptyList<WifiNetwork>()) }
 
     fun beginScan() {
         val locationManager = context.getSystemService(LocationManager::class.java)
@@ -183,12 +201,24 @@ private fun NearbyPage(wifiScanner: AndroidWifiScanner) {
             result.fold(
                 onSuccess = { outcome ->
                     networks = outcome.networks
-                    scanMessage = when {
+                    val freshnessMessage = when {
                         !outcome.requestAccepted ->
                             "Android declined a fresh scan request (often due to scan throttling). Showing the latest results Android makes available; they may be cached."
                         !outcome.resultsUpdated ->
                             "Android did not report fresh results. The list may contain cached observations."
                         else -> "Wi-Fi results updated just now."
+                    }
+                    scanMessage = freshnessMessage
+                    if (outcome.networks.isNotEmpty()) {
+                        scope.launch {
+                            runCatching { repository.record(outcome.networks) }
+                                .onSuccess {
+                                    scanMessage = "$freshnessMessage Saved available sightings to local history."
+                                }
+                                .onFailure {
+                                    scanMessage = "$freshnessMessage Could not save local history: ${it.message ?: "unknown database error"}"
+                                }
+                        }
                     }
                 },
                 onFailure = { error ->
@@ -209,13 +239,13 @@ private fun NearbyPage(wifiScanner: AndroidWifiScanner) {
         PageHeading("Nearby", "Discover Wi-Fi signals visible to this phone.")
         InfoCard(
             "Privacy",
-            "WhatsAvail reads Android's Wi-Fi scan metadata only. It does not connect to networks, collect passwords, or inspect network traffic. No raw access-point address is shown or saved."
+            "WhatsAvail reads Android's Wi-Fi scan metadata only. It does not connect to networks, collect passwords, or inspect network traffic. Radio addresses are transformed locally before storage."
         )
 
         if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             InfoCard(
                 "Why location permission?",
-                "Android requires location permission for nearby Wi-Fi scan results. WhatsAvail uses an available phone location only in a later mapping feature; denying it prevents Wi-Fi discovery on this Android version."
+                "Android requires location permission for nearby Wi-Fi scan results. WhatsAvail does not upload your location or observations."
             )
             Button(
                 onClick = {
@@ -292,6 +322,87 @@ private fun WifiNetworkCard(network: WifiNetwork) {
 }
 
 @Composable
+private fun HistoryPage(repository: WifiObservationRepository) {
+    val history by repository.history.collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var showClearConfirmation by rememberSaveable { mutableStateOf(false) }
+
+    PageColumn {
+        PageHeading("History", "Wi-Fi signals this phone has observed.")
+        if (history.isEmpty()) {
+            InfoCard(
+                "No saved observations yet",
+                "Run a scan in Nearby. Results are stored only on this device."
+            )
+        } else {
+            Text(
+                "${history.size} known signal${if (history.size == 1) "" else "s"}",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            history.forEach { item -> WifiHistoryCard(item) }
+            Button(
+                onClick = { showClearConfirmation = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Clear Wi-Fi history")
+            }
+        }
+    }
+
+    if (showClearConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmation = false },
+            title = { Text("Clear local Wi-Fi history?") },
+            text = { Text("This permanently deletes saved Wi-Fi sightings from this device. It does not change any radio or network settings.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirmation = false
+                        scope.launch { repository.clearHistory() }
+                    }
+                ) { Text("Clear history") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun WifiHistoryCard(item: WifiHistoryItem) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(item.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "${item.securityLabel} · ${item.lastRssiDbm} dBm",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                "${item.sightingCount} sighting${if (item.sightingCount == 1) "" else "s"} · ${item.frequencyMhz} MHz",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                "Last seen ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(item.lastSeenAtMillis))}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun MapPlaceholder() {
     PageColumn {
         PageHeading("WhatsAvail", "See the wireless signals around you.")
@@ -312,23 +423,17 @@ private fun MapPlaceholder() {
 }
 
 @Composable
-private fun HistoryPlaceholder() {
-    PageColumn {
-        PageHeading("History", "Your previously observed signals.")
-        InfoCard(
-            "Nothing recorded yet",
-            "Wi-Fi discovery is now available, but local history and saved sightings arrive in milestone 4."
-        )
-    }
-}
-
-@Composable
-private fun SettingsPlaceholder() {
+private fun SettingsPage(repository: WifiObservationRepository) {
+    val observationCount by repository.observationCount.collectAsState(initial = 0)
     PageColumn {
         PageHeading("Settings", "Privacy and app preferences.")
         InfoCard(
             "Stored on this device",
             "WhatsAvail has no account, cloud sync, crowdsourced database, analytics, or advertising SDK."
+        )
+        InfoCard(
+            "Local Wi-Fi history",
+            "$observationCount saved Wi-Fi observation records. Clear them from the History tab."
         )
         InfoCard(
             "No background scanning",
