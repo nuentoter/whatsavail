@@ -4,14 +4,23 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 
 @Database(
-    entities = [WifiObservationEntity::class],
-    version = 1,
+    entities = [WifiObservationEntity::class, BluetoothObservationEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class WhatsAvailDatabase : RoomDatabase() {
     abstract fun wifiObservationDao(): WifiObservationDao
+    abstract fun bluetoothObservationDao(): BluetoothObservationDao
+
+    suspend fun clearAllObservations() {
+        withTransaction {
+            wifiObservationDao().clearAll()
+            bluetoothObservationDao().clearAll()
+        }
+    }
 
     companion object {
         @Volatile
@@ -23,7 +32,10 @@ abstract class WhatsAvailDatabase : RoomDatabase() {
                     context.applicationContext,
                     WhatsAvailDatabase::class.java,
                     "whatsavail-local.db"
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
     }
 }
