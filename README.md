@@ -9,7 +9,7 @@ A local-first Android app for discovering nearby Wi-Fi and Bluetooth signals and
 - Local-only observations; no account, backend, or automatic upload.
 - Wi-Fi scan results with conservative open/secured/unknown classification.
 - Bluetooth Low Energy advertisements and discoverable Bluetooth Classic devices, where Android permits.
-- OpenStreetMap ecosystem for the map.
+- OpenStreetMap ecosystem for the map, rendered with MapLibre Native.
 - Foreground, user-initiated scanning.
 - No joining networks, pairing, connecting, packet capture, or device inspection.
 
@@ -23,8 +23,15 @@ An open Wi-Fi network is not necessarily a public hotspot. Map markers will repr
 - Wi-Fi BSSIDs are transformed immediately with a per-install Android Keystore HMAC key. Raw addresses are not persisted.
 - Room stores local sightings and groups repeated observations into a history summary. The History tab includes a confirmation step before clearing saved Wi-Fi sightings.
 - The identifier key is local to this installation; reinstalling the app or clearing its Keystore state can break grouping continuity.
-- No phone coordinates are stored yet. Location-aware observations will be added with the map/location milestone.
+- No phone coordinates are stored yet. The Map tab now renders the OpenStreetMap raster basemap; location-aware observation pins are the next map task.
 - Real radio discovery must be tested on a physical Android device; emulator results are not representative.
+
+## Map tiles and attribution
+
+- MapLibre Native renders the standard OpenStreetMap raster layer.
+- The map displays a visible, clickable OpenStreetMap attribution.
+- Tile requests use a stable WhatsAvail User-Agent and an HTTP cache; the app does not prefetch or bulk-download tiles.
+- The standard OSM tile service is best-effort and subject to its usage policy. A production release may switch to a dedicated OSM-derived tile provider if usage grows.
 
 ## Build requirements
 
@@ -53,7 +60,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 2. Wi-Fi discovery
 3. BLE and Bluetooth Classic discovery (initial foreground implementation; device validation pending)
 4. Local history and privacy foundations (Wi-Fi and Bluetooth persistence implemented; migration/device tests pending)
-5. OpenStreetMap map
+5. OpenStreetMap map (MapLibre basemap implemented; observation-location capture and markers pending)
 6. Polish and release checks
 
 See [the architecture document](docs/ARCHITECTURE.md) for implementation boundaries, data model, permissions, and testing strategy.
