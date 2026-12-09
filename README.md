@@ -2,7 +2,7 @@
 
 A local-first Android app for discovering nearby Wi-Fi and Bluetooth signals and mapping where this phone observed them.
 
-**Current stage:** Wi-Fi discovery/local history plus an initial foreground Bluetooth discovery implementation. The Nearby tab can request Wi-Fi scans and a bounded Bluetooth scan for BLE advertisements and discoverable Classic devices. Bluetooth results are currently shown for that scan session only; persistent Bluetooth history is not implemented yet.
+**Current stage:** Foreground Wi-Fi and Bluetooth discovery with on-device history. Nearby can request Wi-Fi scans and a bounded Bluetooth scan for BLE advertisements and discoverable Classic devices. Both radio types are saved locally and grouped in History.
 
 ## Product decisions
 
@@ -51,8 +51,8 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 1. Android project foundation
 2. Wi-Fi discovery
-3. BLE and Bluetooth Classic discovery
-4. Local history and privacy foundations (in progress)
+3. BLE and Bluetooth Classic discovery (initial foreground implementation; device validation pending)
+4. Local history and privacy foundations (Wi-Fi and Bluetooth persistence implemented; migration/device tests pending)
 5. OpenStreetMap map
 6. Polish and release checks
 
