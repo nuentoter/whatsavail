@@ -18,5 +18,8 @@ data class WifiObservationEntity(
     val rssiDbm: Int,
     val frequencyMhz: Int,
     val securityLabel: String,
-    val observedAtMillis: Long
+    val observedAtMillis: Long,
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyMeters: Float?
 )
