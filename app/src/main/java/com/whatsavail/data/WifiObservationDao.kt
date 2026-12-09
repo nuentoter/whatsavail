@@ -16,34 +16,26 @@ interface WifiObservationDao {
         SELECT
             localIdentifier,
             (
-                SELECT latest.displayName
-                FROM wifi_observations AS latest
+                SELECT latest.displayName FROM wifi_observations AS latest
                 WHERE latest.localIdentifier = wifi_observations.localIdentifier
-                ORDER BY latest.observedAtMillis DESC, latest.id DESC
-                LIMIT 1
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC LIMIT 1
             ) AS displayName,
             (
-                SELECT latest.securityLabel
-                FROM wifi_observations AS latest
+                SELECT latest.securityLabel FROM wifi_observations AS latest
                 WHERE latest.localIdentifier = wifi_observations.localIdentifier
-                ORDER BY latest.observedAtMillis DESC, latest.id DESC
-                LIMIT 1
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC LIMIT 1
             ) AS securityLabel,
             MAX(observedAtMillis) AS lastSeenAtMillis,
             COUNT(*) AS sightingCount,
             (
-                SELECT latest.rssiDbm
-                FROM wifi_observations AS latest
+                SELECT latest.rssiDbm FROM wifi_observations AS latest
                 WHERE latest.localIdentifier = wifi_observations.localIdentifier
-                ORDER BY latest.observedAtMillis DESC, latest.id DESC
-                LIMIT 1
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC LIMIT 1
             ) AS lastRssiDbm,
             (
-                SELECT latest.frequencyMhz
-                FROM wifi_observations AS latest
+                SELECT latest.frequencyMhz FROM wifi_observations AS latest
                 WHERE latest.localIdentifier = wifi_observations.localIdentifier
-                ORDER BY latest.observedAtMillis DESC, latest.id DESC
-                LIMIT 1
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC LIMIT 1
             ) AS frequencyMhz
         FROM wifi_observations
         GROUP BY localIdentifier
@@ -51,6 +43,17 @@ interface WifiObservationDao {
         """
     )
     fun observeHistory(): Flow<List<WifiHistoryItem>>
+
+    @Query(
+        """
+        SELECT id, latitude, longitude, accuracyMeters,
+               displayName AS label, 'Wi-Fi' AS sourceType, observedAtMillis
+        FROM wifi_observations
+        WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+        ORDER BY observedAtMillis DESC
+        """
+    )
+    fun observeMapPoints(): Flow<List<ObservationMapPoint>>
 
     @Query("SELECT COUNT(*) FROM wifi_observations")
     fun observeObservationCount(): Flow<Int>
