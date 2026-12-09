@@ -73,3 +73,56 @@ enum class EvidenceConfidence(val label: String) {
     VERIFIED_BY_OFFICER("Verified by officer"),
     UNVERIFIED("Unverified")
 }
+
+
+object AssessmentRecordFactory {
+    fun create(
+        id: String,
+        startedAtMillis: Long,
+        completedAtMillis: Long?,
+        officerReference: String,
+        venueZone: String,
+        authorizationReference: String,
+        assessmentMode: AssessmentMode,
+        radioType: String,
+        deviceLocalIdentifier: String?,
+        deviceDisplayName: String?,
+        finding: AssessmentFinding,
+        technicalResult: String,
+        connectionState: String,
+        serviceUuids: List<String>,
+        previousRecordDigest: String
+    ): AssessmentRecordEntity {
+        val normalizedUuids = serviceUuids.distinct().sorted()
+        val fields = listOf(
+            id, startedAtMillis.toString(), completedAtMillis?.toString().orEmpty(),
+            officerReference, venueZone, authorizationReference, assessmentMode.name,
+            radioType, deviceLocalIdentifier.orEmpty(), deviceDisplayName.orEmpty(),
+            finding.name, technicalResult, connectionState, normalizedUuids.joinToString(","),
+            previousRecordDigest
+        )
+        val canonical = fields.joinToString("") { "${it.length}:$it" }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+        return AssessmentRecordEntity(
+            id = id,
+            startedAtMillis = startedAtMillis,
+            completedAtMillis = completedAtMillis,
+            officerReference = officerReference,
+            venueZone = venueZone,
+            authorizationReference = authorizationReference,
+            assessmentMode = assessmentMode.name,
+            radioType = radioType,
+            deviceLocalIdentifier = deviceLocalIdentifier,
+            deviceDisplayName = deviceDisplayName,
+            findingCode = finding.name,
+            technicalResult = technicalResult,
+            connectionState = connectionState,
+            serviceUuids = normalizedUuids.joinToString(","),
+            previousRecordDigest = previousRecordDigest,
+            recordDigest = digest
+        )
+    }
+}
