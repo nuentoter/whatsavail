@@ -21,6 +21,7 @@ data class WifiScanOutcome(
 class AndroidWifiScanner(context: Context) : Closeable {
     private val appContext = context.applicationContext
     private val wifiManager = appContext.getSystemService(WifiManager::class.java)
+    private val identifierHasher = LocalIdentifierHasher()
     private val handler = Handler(Looper.getMainLooper())
     private var receiver: BroadcastReceiver? = null
     private var pendingCallback: ((Result<WifiScanOutcome>) -> Unit)? = null
@@ -112,14 +113,19 @@ class AndroidWifiScanner(context: Context) : Closeable {
         val nowElapsedMicros = SystemClock.elapsedRealtimeNanos() / 1_000L
         val nowWallMillis = System.currentTimeMillis()
         return wifiManager.scanResults.orEmpty()
-            .map { result -> result.toWifiNetwork(nowElapsedMicros, nowWallMillis) }
+            .mapNotNull { result -> result.toWifiNetwork(nowElapsedMicros, nowWallMillis) }
             .sortedByDescending(WifiNetwork::rssiDbm)
     }
 
     private fun ScanResult.toWifiNetwork(
         nowElapsedMicros: Long,
         nowWallMillis: Long
-    ): WifiNetwork {
+    ): WifiNetwork? {
+        val identifier = try {
+            identifierHasher.hashWifiBssid(BSSID ?: return null)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
         val ageMillis = if (timestamp > 0L && timestamp <= nowElapsedMicros) {
             (nowElapsedMicros - timestamp) / 1_000L
         } else {
@@ -130,6 +136,7 @@ class AndroidWifiScanner(context: Context) : Closeable {
         } ?: "Hidden or unavailable network"
 
         return WifiNetwork(
+            localIdentifier = identifier,
             ssid = name,
             rssiDbm = level,
             frequencyMhz = frequency,
