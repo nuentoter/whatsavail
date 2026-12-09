@@ -60,6 +60,8 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
     fun start(callback: (Result<BluetoothScanOutcome>) -> Unit) {
         stop()
         observations.clear()
+        bleAvailable = false
+        classicAvailable = false
         completion = callback
 
         if (adapter == null) {
