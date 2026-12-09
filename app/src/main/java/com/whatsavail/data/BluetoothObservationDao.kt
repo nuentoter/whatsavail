@@ -22,6 +22,12 @@ interface BluetoothObservationDao {
                   AND latest.kind = bluetooth_observations.kind
                 ORDER BY latest.observedAtMillis DESC, latest.id DESC LIMIT 1
             ) AS displayName,
+            (
+                SELECT latest.connectability FROM bluetooth_observations AS latest
+                WHERE latest.localIdentifier = bluetooth_observations.localIdentifier
+                  AND latest.kind = bluetooth_observations.kind
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC LIMIT 1
+            ) AS connectability,
             MAX(observedAtMillis) AS lastSeenAtMillis,
             COUNT(*) AS sightingCount,
             (
