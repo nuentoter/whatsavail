@@ -1,15 +1,24 @@
 package com.whatsavail
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.wifi.WifiManager
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -24,8 +33,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
 
 private enum class AppTab(val label: String, val marker: String) {
     Map("Map", "M"),
@@ -35,18 +47,31 @@ private enum class AppTab(val label: String, val marker: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    private lateinit var wifiScanner: AndroidWifiScanner
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        wifiScanner = AndroidWifiScanner(this)
         setContent {
             MaterialTheme {
-                WhatsAvailApp()
+                WhatsAvailApp(wifiScanner)
             }
         }
+    }
+
+    override fun onStop() {
+        wifiScanner.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        wifiScanner.close()
+        super.onDestroy()
     }
 }
 
 @Composable
-private fun WhatsAvailApp() {
+private fun WhatsAvailApp(wifiScanner: AndroidWifiScanner) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Map) }
 
     Scaffold(
@@ -71,7 +96,7 @@ private fun WhatsAvailApp() {
         ) {
             when (selectedTab) {
                 AppTab.Map -> MapPlaceholder()
-                AppTab.Nearby -> NearbyPlaceholder()
+                AppTab.Nearby -> NearbyPage(wifiScanner)
                 AppTab.History -> HistoryPlaceholder()
                 AppTab.Settings -> SettingsPlaceholder()
             }
@@ -123,6 +148,150 @@ private fun InfoCard(title: String, description: String) {
 }
 
 @Composable
+private fun NearbyPage(wifiScanner: AndroidWifiScanner) {
+    val context = LocalContext.current
+    var scanMessage by rememberSaveable {
+        mutableStateOf("No Wi-Fi scan has been run yet.")
+    }
+    var isScanning by rememberSaveable { mutableStateOf(false) }
+    var networks by rememberSaveable { mutableStateOf(emptyList<WifiNetwork>()) }
+
+    fun beginScan() {
+        val locationManager = context.getSystemService(LocationManager::class.java)
+        val locationEnabled = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            locationManager.isLocationEnabled
+        } else {
+            locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }
+
+        if (!locationEnabled) {
+            scanMessage = "Turn on Location in Android settings before scanning. Android requires it to provide nearby Wi-Fi scan results."
+            return
+        }
+
+        val wifiManager = context.applicationContext.getSystemService(WifiManager::class.java)
+        if (!wifiManager.isWifiEnabled) {
+            scanMessage = "Wi-Fi is turned off. Turn it on, then scan again."
+            return
+        }
+
+        isScanning = true
+        scanMessage = "Requesting a Wi-Fi scan from Android…"
+        wifiScanner.start { result ->
+            isScanning = false
+            result.fold(
+                onSuccess = { outcome ->
+                    networks = outcome.networks
+                    scanMessage = when {
+                        !outcome.requestAccepted ->
+                            "Android declined a fresh scan request (often due to scan throttling). Showing the latest results Android makes available; they may be cached."
+                        !outcome.resultsUpdated ->
+                            "Android did not report fresh results. The list may contain cached observations."
+                        else -> "Wi-Fi results updated just now."
+                    }
+                },
+                onFailure = { error ->
+                    scanMessage = error.message ?: "The Wi-Fi scan could not be completed."
+                }
+            )
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) beginScan()
+        else scanMessage = "Location permission is needed for Android Wi-Fi scan results. You can still use the other app sections."
+    }
+
+    PageColumn {
+        PageHeading("Nearby", "Discover Wi-Fi signals visible to this phone.")
+        InfoCard(
+            "Privacy",
+            "WhatsAvail reads Android's Wi-Fi scan metadata only. It does not connect to networks, collect passwords, or inspect network traffic. No raw access-point address is shown or saved."
+        )
+
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            InfoCard(
+                "Why location permission?",
+                "Android requires location permission for nearby Wi-Fi scan results. WhatsAvail uses an available phone location only in a later mapping feature; denying it prevents Wi-Fi discovery on this Android version."
+            )
+            Button(
+                onClick = {
+                    permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Grant location permission")
+            }
+        } else {
+            Button(
+                onClick = { beginScan() },
+                enabled = !isScanning,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isScanning) "Scanning…" else "Scan nearby Wi-Fi")
+            }
+        }
+
+        Text(
+            scanMessage,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (networks.isNotEmpty()) {
+            Text(
+                "${networks.size} access point${if (networks.size == 1) "" else "s"}",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            networks.forEach { network ->
+                WifiNetworkCard(network)
+            }
+        } else if (!isScanning && scanMessage != "No Wi-Fi scan has been run yet.") {
+            InfoCard(
+                "No results to show",
+                "Android may have returned no nearby networks, or it may have withheld fresh results because of scan throttling. Try again later."
+            )
+        }
+
+        Text(
+            "Open means unencrypted, not necessarily public. Signal strength is measured at this phone; a future map pin will mark the observation location, not the transmitter's exact position.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun WifiNetworkCard(network: WifiNetwork) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(network.ssid, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(network.security.label, style = MaterialTheme.typography.bodyMedium)
+                Text("${network.rssiDbm} dBm", style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(
+                "${network.frequencyMhz} MHz · observed ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(network.observedAtMillis))}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
 private fun MapPlaceholder() {
     PageColumn {
         PageHeading("WhatsAvail", "See the wireless signals around you.")
@@ -143,28 +312,12 @@ private fun MapPlaceholder() {
 }
 
 @Composable
-private fun NearbyPlaceholder() {
-    PageColumn {
-        PageHeading("Nearby", "Discover Wi-Fi and Bluetooth signals.")
-        InfoCard(
-            "Ready when you are",
-            "The next milestone adds a user-started Wi-Fi scan. Bluetooth discovery will follow after that."
-        )
-        Text(
-            "No scan has been run yet.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
 private fun HistoryPlaceholder() {
     PageColumn {
         PageHeading("History", "Your previously observed signals.")
         InfoCard(
             "Nothing recorded yet",
-            "Once discovery and local storage are implemented, sightings will appear here. You will be able to review and clear your local history."
+            "Wi-Fi discovery is now available, but local history and saved sightings arrive in milestone 4."
         )
     }
 }
@@ -179,11 +332,11 @@ private fun SettingsPlaceholder() {
         )
         InfoCard(
             "No background scanning",
-            "Scanning will be started by you and will run only while the app is in the foreground."
+            "Scanning is started by you and runs only while the app is in the foreground."
         )
         InfoCard(
             "Permissions",
-            "Wi-Fi, Bluetooth, and location permissions will be requested only when their features are introduced and explained."
+            "Wi-Fi discovery uses Android's location permission because the platform requires it for scan results. Bluetooth permissions will be requested when Bluetooth discovery is introduced."
         )
     }
 }
