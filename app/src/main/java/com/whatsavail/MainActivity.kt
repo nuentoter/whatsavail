@@ -65,13 +65,10 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
-import com.mapbox.geojson.Feature
-import com.mapbox.geojson.FeatureCollection
-import com.mapbox.geojson.Point
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import java.text.DateFormat
 import java.util.Date
@@ -377,7 +374,7 @@ private fun NearbyPage(
 
         InfoCard(
             "Bluetooth discovery",
-            "Looks for BLE advertisements and Bluetooth Classic devices that are discoverable to this phone. Non-discoverable Classic devices will not appear. WhatsAvail does not pair or connect."
+            "Looks for BLE advertisements and Bluetooth Classic devices that are discoverable to this phone. BLE connectability is shown when Android reports it; Classic discovery does not prove that a device accepts connections. Connectable does not mean unprotected or pairing-free. WhatsAvail never pairs, connects, or probes."
         )
         Button(
             onClick = {
@@ -449,6 +446,7 @@ private fun BluetoothObservationCard(observation: BluetoothObservation) {
         ) {
             Text(observation.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(observation.kind.label, style = MaterialTheme.typography.bodyMedium)
+            Text(observation.connectability.label, style = MaterialTheme.typography.bodyMedium)
             observation.rssiDbm?.let { Text("$it dBm", style = MaterialTheme.typography.bodyMedium) }
             if (observation.serviceUuids.isNotEmpty()) {
                 Text(
@@ -541,6 +539,11 @@ private fun BluetoothHistoryCard(item: BluetoothHistoryItem) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(item.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(if (item.kind == "BLE") "Bluetooth LE" else "Bluetooth Classic", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                BluetoothConnectability.entries.firstOrNull { it.name == item.connectability }?.label
+                    ?: BluetoothConnectability.UNKNOWN.label,
+                style = MaterialTheme.typography.bodyMedium
+            )
             item.lastRssiDbm?.let { Text("$it dBm", style = MaterialTheme.typography.bodyMedium) }
             Text("${item.sightingCount} sighting${if (item.sightingCount == 1) "" else "s"} · ${item.serviceUuidList().size} advertised service UUID(s)", style = MaterialTheme.typography.bodySmall)
             Text("Last seen ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(item.lastSeenAtMillis))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -601,16 +604,29 @@ private fun MapPage(repository: WifiObservationRepository) {
 
     LaunchedEffect(mapStyle, mapPoints) {
         val style = mapStyle ?: return@LaunchedEffect
-        val features = mapPoints.map { point ->
-            val properties = JsonObject().apply {
-                addProperty("label", point.label)
-                addProperty("sourceType", point.sourceType)
-                addProperty("observedAtMillis", point.observedAtMillis)
-                point.accuracyMeters?.let { addProperty("accuracyMeters", it) }
-            }
-            Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude), properties)
-        }
-        val collection = FeatureCollection.fromFeatures(features)
+        val collection = JsonObject().apply {
+            addProperty("type", "FeatureCollection")
+            add("features", JsonArray().apply {
+                mapPoints.forEach { point ->
+                    add(JsonObject().apply {
+                        addProperty("type", "Feature")
+                        add("geometry", JsonObject().apply {
+                            addProperty("type", "Point")
+                            add("coordinates", JsonArray().apply {
+                                add(point.longitude)
+                                add(point.latitude)
+                            })
+                        })
+                        add("properties", JsonObject().apply {
+                            addProperty("label", point.label)
+                            addProperty("sourceType", point.sourceType)
+                            addProperty("observedAtMillis", point.observedAtMillis)
+                            point.accuracyMeters?.let { addProperty("accuracyMeters", it) }
+                        })
+                    })
+                }
+            })
+        }.toString()
         val source = style.getSourceAs<GeoJsonSource>("observation-points")
         if (source == null) {
             style.addSource(GeoJsonSource("observation-points", collection))
