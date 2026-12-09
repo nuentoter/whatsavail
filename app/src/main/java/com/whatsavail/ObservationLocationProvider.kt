@@ -41,7 +41,8 @@ class ObservationLocationProvider(context: Context) {
         return ObservationLocation(
             latitude = best.latitude,
             longitude = best.longitude,
-            accuracyMeters = if (best.hasAccuracy()) best.accuracy else null
+            accuracyMeters = if (best.hasAccuracy()) best.accuracy else null,
+            capturedAtMillis = best.time
         )
     }
 
