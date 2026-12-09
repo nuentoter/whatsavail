@@ -15,22 +15,34 @@ interface WifiObservationDao {
         """
         SELECT
             localIdentifier,
-            displayName,
-            securityLabel,
+            (
+                SELECT latest.displayName
+                FROM wifi_observations AS latest
+                WHERE latest.localIdentifier = wifi_observations.localIdentifier
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC
+                LIMIT 1
+            ) AS displayName,
+            (
+                SELECT latest.securityLabel
+                FROM wifi_observations AS latest
+                WHERE latest.localIdentifier = wifi_observations.localIdentifier
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC
+                LIMIT 1
+            ) AS securityLabel,
             MAX(observedAtMillis) AS lastSeenAtMillis,
             COUNT(*) AS sightingCount,
             (
                 SELECT latest.rssiDbm
                 FROM wifi_observations AS latest
                 WHERE latest.localIdentifier = wifi_observations.localIdentifier
-                ORDER BY latest.observedAtMillis DESC
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC
                 LIMIT 1
             ) AS lastRssiDbm,
             (
                 SELECT latest.frequencyMhz
                 FROM wifi_observations AS latest
                 WHERE latest.localIdentifier = wifi_observations.localIdentifier
-                ORDER BY latest.observedAtMillis DESC
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC
                 LIMIT 1
             ) AS frequencyMhz
         FROM wifi_observations
