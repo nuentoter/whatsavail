@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.whatsavail.data.BluetoothHistoryItem
 import com.whatsavail.data.WifiHistoryItem
 import com.whatsavail.data.WifiObservationRepository
 import com.whatsavail.data.WhatsAvailDatabase
@@ -62,8 +63,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         wifiScanner = AndroidWifiScanner(this)
         bluetoothScanner = AndroidBluetoothScanner(this)
+        val database = WhatsAvailDatabase.getInstance(this)
         val repository = WifiObservationRepository(
-            WhatsAvailDatabase.getInstance(this).wifiObservationDao()
+            database.wifiObservationDao(),
+            database.bluetoothObservationDao(),
+            database
         )
         setContent {
             MaterialTheme {
@@ -253,6 +257,17 @@ private fun NearbyPage(
                 onSuccess = { outcome ->
                     bluetoothObservations = outcome.observations
                     bluetoothMessage = "${outcome.message} Found ${outcome.observations.size} device signal(s)."
+                    if (outcome.observations.isNotEmpty()) {
+                        scope.launch {
+                            runCatching { repository.recordBluetooth(outcome.observations) }
+                                .onSuccess {
+                                    bluetoothMessage += " Saved to local history."
+                                }
+                                .onFailure {
+                                    bluetoothMessage += " Could not save history: ${it.message ?: "database error"}"
+                                }
+                        }
+                    }
                 },
                 onFailure = { error ->
                     bluetoothMessage = error.message ?: "Bluetooth discovery could not be completed."
@@ -424,28 +439,27 @@ private fun WifiNetworkCard(network: WifiNetwork) {
 @Composable
 private fun HistoryPage(repository: WifiObservationRepository) {
     val history by repository.history.collectAsState(initial = emptyList())
+    val bluetoothHistory by repository.bluetoothHistory.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showClearConfirmation by rememberSaveable { mutableStateOf(false) }
+    val totalSignals = history.size + bluetoothHistory.size
 
     PageColumn {
-        PageHeading("History", "Wi-Fi signals this phone has observed.")
-        if (history.isEmpty()) {
-            InfoCard(
-                "No saved observations yet",
-                "Run a scan in Nearby. Results are stored only on this device."
-            )
+        PageHeading("History", "Wi-Fi and Bluetooth signals this phone has observed.")
+        if (totalSignals == 0) {
+            InfoCard("No saved observations yet", "Run a Wi-Fi or Bluetooth scan in Nearby. Results are stored only on this device.")
         } else {
-            Text(
-                "${history.size} known signal${if (history.size == 1) "" else "s"}",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-            history.forEach { item -> WifiHistoryCard(item) }
-            Button(
-                onClick = { showClearConfirmation = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Clear Wi-Fi history")
+            Text("$totalSignals known signal${if (totalSignals == 1) "" else "s"}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            if (history.isNotEmpty()) {
+                Text("Wi-Fi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                history.forEach { item -> WifiHistoryCard(item) }
+            }
+            if (bluetoothHistory.isNotEmpty()) {
+                Text("Bluetooth", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                bluetoothHistory.forEach { item -> BluetoothHistoryCard(item) }
+            }
+            Button(onClick = { showClearConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Clear all local history")
             }
         }
     }
@@ -453,22 +467,29 @@ private fun HistoryPage(repository: WifiObservationRepository) {
     if (showClearConfirmation) {
         AlertDialog(
             onDismissRequest = { showClearConfirmation = false },
-            title = { Text("Clear local Wi-Fi history?") },
-            text = { Text("This permanently deletes saved Wi-Fi sightings from this device. It does not change any radio or network settings.") },
+            title = { Text("Clear all local history?") },
+            text = { Text("This permanently deletes saved Wi-Fi and Bluetooth sightings from this device. It does not change any radio or network settings.") },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearConfirmation = false
-                        scope.launch { repository.clearHistory() }
-                    }
-                ) { Text("Clear history") }
+                TextButton(onClick = {
+                    showClearConfirmation = false
+                    scope.launch { repository.clearHistory() }
+                }) { Text("Clear history") }
             },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirmation = false }) {
-                    Text("Cancel")
-                }
-            }
+            dismissButton = { TextButton(onClick = { showClearConfirmation = false }) { Text("Cancel") } }
         )
+    }
+}
+
+@Composable
+private fun BluetoothHistoryCard(item: BluetoothHistoryItem) {
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(item.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(if (item.kind == "BLE") "Bluetooth LE" else "Bluetooth Classic", style = MaterialTheme.typography.bodyMedium)
+            item.lastRssiDbm?.let { Text("$it dBm", style = MaterialTheme.typography.bodyMedium) }
+            Text("${item.sightingCount} sighting${if (item.sightingCount == 1) "" else "s"} · ${item.serviceUuidList().size} advertised service UUID(s)", style = MaterialTheme.typography.bodySmall)
+            Text("Last seen ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(item.lastSeenAtMillis))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -532,8 +553,8 @@ private fun SettingsPage(repository: WifiObservationRepository) {
             "WhatsAvail has no account, cloud sync, crowdsourced database, analytics, or advertising SDK."
         )
         InfoCard(
-            "Local Wi-Fi history",
-            "$observationCount saved Wi-Fi observation records. Clear them from the History tab."
+            "Local observation history",
+            "$observationCount saved Wi-Fi and Bluetooth observation records. Clear them together from the History tab."
         )
         InfoCard(
             "No background scanning",
