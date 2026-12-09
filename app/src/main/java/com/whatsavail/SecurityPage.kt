@@ -54,7 +54,7 @@ internal fun SecurityPage(assessmentDao: AssessmentRecordDao) {
 
     SecurityPageColumn {
         SecurityPageHeading("Security", "Officer-led screening and locally retained assessment evidence.")
-        SecuritySecurityInfoCard("Operational boundary", "This screen records officer-entered observations and test outcomes. It does not initiate Bluetooth connections, pairing, authentication, service reads, audio playback, or device control. Recorded findings are not automatic legal conclusions.")
+        SecurityInfoCard("Operational boundary", "This screen records officer-entered observations and test outcomes. It does not initiate Bluetooth connections, pairing, authentication, service reads, audio playback, or device control. Recorded findings are not automatic legal conclusions.")
 
         if (!active) {
             SecurityInfoCard("No active session", "Confirm the venue's screening authorization and applicable waiver before beginning.")
