@@ -1,0 +1,48 @@
+package com.whatsavail.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface WifiObservationDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(observations: List<WifiObservationEntity>)
+
+    @Query(
+        """
+        SELECT
+            localIdentifier,
+            displayName,
+            securityLabel,
+            MAX(observedAtMillis) AS lastSeenAtMillis,
+            COUNT(*) AS sightingCount,
+            (
+                SELECT latest.rssiDbm
+                FROM wifi_observations AS latest
+                WHERE latest.localIdentifier = wifi_observations.localIdentifier
+                ORDER BY latest.observedAtMillis DESC
+                LIMIT 1
+            ) AS lastRssiDbm,
+            (
+                SELECT latest.frequencyMhz
+                FROM wifi_observations AS latest
+                WHERE latest.localIdentifier = wifi_observations.localIdentifier
+                ORDER BY latest.observedAtMillis DESC
+                LIMIT 1
+            ) AS frequencyMhz
+        FROM wifi_observations
+        GROUP BY localIdentifier
+        ORDER BY lastSeenAtMillis DESC
+        """
+    )
+    fun observeHistory(): Flow<List<WifiHistoryItem>>
+
+    @Query("SELECT COUNT(*) FROM wifi_observations")
+    fun observeObservationCount(): Flow<Int>
+
+    @Query("DELETE FROM wifi_observations")
+    suspend fun clearAll()
+}
