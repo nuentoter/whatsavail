@@ -5,134 +5,185 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+
+private enum class AppTab(val label: String, val marker: String) {
+    Map("Map", "M"),
+    Nearby("Nearby", "N"),
+    History("History", "H"),
+    Settings("Settings", "S")
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                WhatsAvailScreen()
+                WhatsAvailApp()
             }
         }
     }
 }
 
 @Composable
-private fun WhatsAvailScreen() {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "WhatsAvail",
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "See the wireless signals around you.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+private fun WhatsAvailApp() {
+    var selectedTab by rememberSaveable { mutableStateOf(AppTab.Map) }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Ready to explore", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "The app foundation is in place. Nearby scanning will be added in the next milestone.",
-                        style = MaterialTheme.typography.bodyMedium
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                AppTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab },
+                        icon = { Text(tab.marker, fontWeight = FontWeight.Bold) },
+                        label = { Text(tab.label) }
                     )
                 }
             }
-
-            Text("DISCOVERY SOURCES", style = MaterialTheme.typography.labelLarge)
-
-            DiscoverySource(
-                title = "Wi-Fi networks",
-                description = "Open, secured, and unknown networks",
-                status = "Not implemented yet"
-            )
-            DiscoverySource(
-                title = "Bluetooth",
-                description = "BLE advertisements and discoverable Classic devices",
-                status = "Not implemented yet"
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "Local-only by design. Your observations will stay on this device.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        }
+    ) { innerPadding ->
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            when (selectedTab) {
+                AppTab.Map -> MapPlaceholder()
+                AppTab.Nearby -> NearbyPlaceholder()
+                AppTab.History -> HistoryPlaceholder()
+                AppTab.Settings -> SettingsPlaceholder()
+            }
         }
     }
 }
 
 @Composable
-private fun DiscoverySource(
-    title: String,
-    description: String,
-    status: String
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+private fun PageColumn(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun PageHeading(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, description: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    status,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.tertiary
-                )
-            }
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, style = MaterialTheme.typography.bodyMedium)
         }
+    }
+}
+
+@Composable
+private fun MapPlaceholder() {
+    PageColumn {
+        PageHeading("WhatsAvail", "See the wireless signals around you.")
+        InfoCard(
+            "Your local signal map",
+            "The map will show where this phone observed nearby signals. A marker represents the observation location, not the exact transmitter location."
+        )
+        InfoCard(
+            "Map coming in milestone 5",
+            "WhatsAvail will use the OpenStreetMap ecosystem with visible map attribution."
+        )
+        Text(
+            "Local-only by design. Observations stay on this device.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun NearbyPlaceholder() {
+    PageColumn {
+        PageHeading("Nearby", "Discover Wi-Fi and Bluetooth signals.")
+        InfoCard(
+            "Ready when you are",
+            "The next milestone adds a user-started Wi-Fi scan. Bluetooth discovery will follow after that."
+        )
+        Text(
+            "No scan has been run yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun HistoryPlaceholder() {
+    PageColumn {
+        PageHeading("History", "Your previously observed signals.")
+        InfoCard(
+            "Nothing recorded yet",
+            "Once discovery and local storage are implemented, sightings will appear here. You will be able to review and clear your local history."
+        )
+    }
+}
+
+@Composable
+private fun SettingsPlaceholder() {
+    PageColumn {
+        PageHeading("Settings", "Privacy and app preferences.")
+        InfoCard(
+            "Stored on this device",
+            "WhatsAvail has no account, cloud sync, crowdsourced database, analytics, or advertising SDK."
+        )
+        InfoCard(
+            "No background scanning",
+            "Scanning will be started by you and will run only while the app is in the foreground."
+        )
+        InfoCard(
+            "Permissions",
+            "Wi-Fi, Bluetooth, and location permissions will be requested only when their features are introduced and explained."
+        )
     }
 }
