@@ -2,7 +2,7 @@
 
 A local-first Android app for discovering nearby Wi-Fi and Bluetooth signals and mapping where this phone observed them.
 
-**Current stage:** Milestone 2 — Wi-Fi discovery. The app includes Map, Nearby, History, and Settings tabs. Nearby can request a foreground Wi-Fi scan and display SSID (when Android provides it), security classification, signal strength, frequency, and observation time.
+**Current stage:** Wi-Fi discovery and local-history foundations. The app includes Map, Nearby, History, and Settings tabs. Nearby can request a foreground Wi-Fi scan; available Android results are saved locally with their original observation timestamps.
 
 ## Product decisions
 
@@ -15,12 +15,15 @@ A local-first Android app for discovering nearby Wi-Fi and Bluetooth signals and
 
 An open Wi-Fi network is not necessarily a public hotspot. Map markers will represent where this phone observed a signal, not the exact location of the transmitter.
 
-## Wi-Fi scan behavior
+## Wi-Fi scan and local history
 
 - Android's location permission and Location services must be enabled for Wi-Fi scan results on supported Android versions.
 - Android controls scan frequency and may throttle requests. WhatsAvail reports when fresh results were not provided instead of presenting cached results as new.
 - Scanning is user-initiated and foreground-only. Leaving the app stops the active result session.
-- Raw access-point addresses are not displayed or persisted.
+- Wi-Fi BSSIDs are transformed immediately with a per-install Android Keystore HMAC key. Raw addresses are not persisted.
+- Room stores local sightings and groups repeated observations into a history summary. The History tab includes a confirmation step before clearing saved Wi-Fi sightings.
+- The identifier key is local to this installation; reinstalling the app or clearing its Keystore state can break grouping continuity.
+- No phone coordinates are stored yet. Location-aware observations will be added with the map/location milestone.
 - Real radio discovery must be tested on a physical Android device; emulator results are not representative.
 
 ## Build requirements
@@ -49,7 +52,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 1. Android project foundation
 2. Wi-Fi discovery
 3. BLE and Bluetooth Classic discovery
-4. Local history and privacy
+4. Local history and privacy foundations (in progress)
 5. OpenStreetMap map
 6. Polish and release checks
 
