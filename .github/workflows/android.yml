@@ -27,12 +27,20 @@ jobs:
         with:
           gradle-version: "8.13"
 
-      # GitHub-hosted Ubuntu runners already include the Android SDK.
-      # Use that installation directly rather than reinstalling cmdline-tools.
-      - name: Install Android SDK packages
-        run: |
-          yes | sdkmanager --licenses
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
       - name: Assemble debug APK
         run: gradle :app:assembleDebug
+
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: whatsavail-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
