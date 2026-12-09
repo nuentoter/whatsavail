@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.whatsavail.data.AssessmentRecordDao
 import com.whatsavail.data.BluetoothHistoryItem
 import com.whatsavail.data.WifiHistoryItem
 import com.whatsavail.data.WifiObservationRepository
@@ -77,6 +78,7 @@ private enum class AppTab(val label: String, val marker: String) {
     Map("Map", "M"),
     Nearby("Nearby", "N"),
     History("History", "H"),
+    Security("Security", "SEC"),
     Settings("Settings", "S")
 }
 
@@ -108,7 +110,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             MaterialTheme {
-                WhatsAvailApp(wifiScanner, bluetoothScanner, repository)
+                WhatsAvailApp(wifiScanner, bluetoothScanner, repository, database.assessmentRecordDao())
             }
         }
     }
@@ -130,7 +132,8 @@ class MainActivity : ComponentActivity() {
 private fun WhatsAvailApp(
     wifiScanner: AndroidWifiScanner,
     bluetoothScanner: AndroidBluetoothScanner,
-    repository: WifiObservationRepository
+    repository: WifiObservationRepository,
+    assessmentDao: AssessmentRecordDao
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Map) }
 
@@ -158,6 +161,7 @@ private fun WhatsAvailApp(
                 AppTab.Map -> MapPage(repository)
                 AppTab.Nearby -> NearbyPage(wifiScanner, bluetoothScanner, repository)
                 AppTab.History -> HistoryPage(repository)
+                AppTab.Security -> SecurityPage(assessmentDao)
                 AppTab.Settings -> SettingsPage(repository)
             }
         }
