@@ -638,6 +638,39 @@ private fun MapPage(repository: WifiObservationRepository) {
         }
     }
 
+    LaunchedEffect(mapStyle, currentLocation) {
+        val style = mapStyle ?: return@LaunchedEffect
+        val location = currentLocation ?: return@LaunchedEffect
+        val feature = JsonObject().apply {
+            addProperty("type", "Feature")
+            add("geometry", JsonObject().apply {
+                addProperty("type", "Point")
+                add("coordinates", JsonArray().apply {
+                    add(location.longitude)
+                    add(location.latitude)
+                })
+            })
+        }
+        val collection = JsonObject().apply {
+            addProperty("type", "FeatureCollection")
+            add("features", JsonArray().apply { add(feature) })
+        }.toString()
+        val source = style.getSourceAs<GeoJsonSource>("current-location-point")
+        if (source == null) {
+            style.addSource(GeoJsonSource("current-location-point", collection))
+            style.addLayer(
+                CircleLayer("current-location-circle", "current-location-point").withProperties(
+                    PropertyFactory.circleColor("#2563EB"),
+                    PropertyFactory.circleRadius(9f),
+                    PropertyFactory.circleStrokeColor("#FFFFFF"),
+                    PropertyFactory.circleStrokeWidth(2.5f)
+                )
+            )
+        } else {
+            source.setGeoJson(collection)
+        }
+    }
+
     LaunchedEffect(mapStyle, mapPoints) {
         val style = mapStyle ?: return@LaunchedEffect
         val collection = JsonObject().apply {
