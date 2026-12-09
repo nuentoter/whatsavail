@@ -112,8 +112,9 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 val device = result.device ?: return
+                val address = runCatching { device.address }.getOrNull() ?: return
                 addObservation(
-                    address = device.address,
+                    address = address,
                     name = result.scanRecord?.deviceName,
                     kind = BluetoothRadioKind.BLE,
                     rssi = result.rssi,
@@ -142,11 +143,13 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
                 if (intent?.action != BluetoothDevice.ACTION_FOUND) return
                 val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     ?: return
+                val address = runCatching { device.address }.getOrNull() ?: return
+                val deviceName = runCatching { device.name }.getOrNull()
                 val rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE)
                     .takeUnless { it == Short.MIN_VALUE }?.toInt()
                 addObservation(
-                    address = device.address,
-                    name = null,
+                    address = address,
+                    name = deviceName,
                     kind = BluetoothRadioKind.CLASSIC,
                     rssi = rssi,
                     uuids = emptyList()
@@ -156,7 +159,13 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
         classicReceiver = receiver
         val filter = IntentFilter(BluetoothDevice.ACTION_FOUND)
         if (Build.VERSION.SDK_INT >= 33) {
-            appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            appContext.registerReceiver(
+                receiver,
+                filter,
+                Manifest.permission.BLUETOOTH_SCAN,
+                null,
+                Context.RECEIVER_EXPORTED
+            )
         } else {
             appContext.registerReceiver(receiver, filter)
         }
