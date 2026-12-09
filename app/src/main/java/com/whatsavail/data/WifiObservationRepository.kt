@@ -36,9 +36,9 @@ class WifiObservationRepository(
                     frequencyMhz = network.frequencyMhz,
                     securityLabel = network.security.label,
                     observedAtMillis = network.observedAtMillis,
-                    latitude = location?.latitude,
-                    longitude = location?.longitude,
-                    accuracyMeters = location?.accuracyMeters
+                    latitude = location.takeIf { it.isFreshFor(network.observedAtMillis) }?.latitude,
+                    longitude = location.takeIf { it.isFreshFor(network.observedAtMillis) }?.longitude,
+                    accuracyMeters = location.takeIf { it.isFreshFor(network.observedAtMillis) }?.accuracyMeters
                 )
             }
         )
@@ -59,13 +59,20 @@ class WifiObservationRepository(
                     rssiDbm = observation.rssiDbm,
                     serviceUuids = observation.serviceUuids.distinct().take(16).joinToString("|"),
                     observedAtMillis = observation.observedAtMillis,
-                    latitude = location?.latitude,
-                    longitude = location?.longitude,
-                    accuracyMeters = location?.accuracyMeters
+                    latitude = location.takeIf { it.isFreshFor(observation.observedAtMillis) }?.latitude,
+                    longitude = location.takeIf { it.isFreshFor(observation.observedAtMillis) }?.longitude,
+                    accuracyMeters = location.takeIf { it.isFreshFor(observation.observedAtMillis) }?.accuracyMeters
                 )
             }
         )
     }
 
     suspend fun clearHistory() = database.clearAllObservations()
+
+    private fun ObservationLocation?.isFreshFor(observedAtMillis: Long): Boolean =
+        this != null && kotlin.math.abs(capturedAtMillis - observedAtMillis) <= MAX_LOCATION_TIME_DIFFERENCE_MILLIS
+
+    private companion object {
+        const val MAX_LOCATION_TIME_DIFFERENCE_MILLIS = 10 * 60 * 1000L
+    }
 }
