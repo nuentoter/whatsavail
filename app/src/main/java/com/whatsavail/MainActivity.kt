@@ -1,15 +1,24 @@
 package com.whatsavail
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.wifi.WifiManager
 import android.os.Bundle
+import org.maplibre.android.MapLibre
+import org.maplibre.android.module.http.HttpRequestUtil
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,15 +45,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.whatsavail.data.BluetoothHistoryItem
 import com.whatsavail.data.WifiHistoryItem
 import com.whatsavail.data.WifiObservationRepository
 import com.whatsavail.data.WhatsAvailDatabase
 import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
 import java.text.DateFormat
 import java.util.Date
 
@@ -61,6 +79,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MapLibre.getInstance(this)
+        HttpRequestUtil.setOkHttpClient(
+            OkHttpClient.Builder()
+                .cache(Cache(File(cacheDir, "map-tile-cache"), 64L * 1024L * 1024L))
+                .addInterceptor { chain ->
+                    val request = chain.request().newBuilder()
+                        .header("User-Agent", "WhatsAvail/0.1.0 (Android local-first radio observation map)")
+                        .build()
+                    chain.proceed(request)
+                }
+                .build()
+        )
         wifiScanner = AndroidWifiScanner(this)
         bluetoothScanner = AndroidBluetoothScanner(this)
         val database = WhatsAvailDatabase.getInstance(this)
@@ -118,7 +148,7 @@ private fun WhatsAvailApp(
             color = MaterialTheme.colorScheme.background
         ) {
             when (selectedTab) {
-                AppTab.Map -> MapPlaceholder()
+                AppTab.Map -> MapPage()
                 AppTab.Nearby -> NearbyPage(wifiScanner, bluetoothScanner, repository)
                 AppTab.History -> HistoryPage(repository)
                 AppTab.Settings -> SettingsPage(repository)
@@ -538,22 +568,81 @@ private fun WifiHistoryCard(item: WifiHistoryItem) {
 }
 
 @Composable
-private fun MapPlaceholder() {
-    PageColumn {
-        PageHeading("WhatsAvail", "See the wireless signals around you.")
-        InfoCard(
-            "Your local signal map",
-            "The map will show where this phone observed nearby signals. A marker represents the observation location, not the exact transmitter location."
-        )
-        InfoCard(
-            "Map coming in milestone 5",
-            "WhatsAvail will use the OpenStreetMap ecosystem with visible map attribution."
-        )
-        Text(
-            "Local-only by design. Observations stay on this device.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+private fun MapPage() {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val mapView = remember(context) {
+        MapView(context).apply {
+            onCreate(null)
+            getMapAsync { map ->
+                map.setStyle(Style.Builder().fromUri("asset://styles/osm-raster-style.json")) {
+                    map.cameraPosition = CameraPosition.Builder()
+                        .target(LatLng(39.8283, -98.5795))
+                        .zoom(3.5)
+                        .build()
+                }
+            }
+        }
+    }
+
+    DisposableEffect(mapView, lifecycle) {
+        var started = false
+        var resumed = false
+        var destroyed = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    if (!started) { mapView.onStart(); started = true }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (!started) { mapView.onStart(); started = true }
+                    if (!resumed) { mapView.onResume(); resumed = true }
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    if (resumed) { mapView.onPause(); resumed = false }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    if (resumed) { mapView.onPause(); resumed = false }
+                    if (started) { mapView.onStop(); started = false }
+                }
+                Lifecycle.Event.ON_DESTROY -> {
+                    if (resumed) { mapView.onPause(); resumed = false }
+                    if (started) { mapView.onStop(); started = false }
+                    mapView.onDestroy()
+                    destroyed = true
+                }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (!destroyed) {
+                if (resumed) mapView.onPause()
+                if (started) mapView.onStop()
+                mapView.onDestroy()
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(12.dp)
+                .clickable {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")))
+                },
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            shape = MaterialTheme.shapes.small
+        ) {
+            Text(
+                "© OpenStreetMap contributors",
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
     }
 }
 
