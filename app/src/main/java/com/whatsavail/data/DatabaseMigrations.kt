@@ -35,3 +35,14 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         )
     }
 }
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE wifi_observations ADD COLUMN latitude REAL")
+        database.execSQL("ALTER TABLE wifi_observations ADD COLUMN longitude REAL")
+        database.execSQL("ALTER TABLE wifi_observations ADD COLUMN accuracyMeters REAL")
+        database.execSQL("ALTER TABLE bluetooth_observations ADD COLUMN latitude REAL")
+        database.execSQL("ALTER TABLE bluetooth_observations ADD COLUMN longitude REAL")
+        database.execSQL("ALTER TABLE bluetooth_observations ADD COLUMN accuracyMeters REAL")
+    }
+}
