@@ -1,8 +1,8 @@
 # WhatsAvail
 
-A local-first Android app for passively discovering nearby Wi-Fi and Bluetooth signals and mapping where the phone observed them.
+A local-first Android app for discovering nearby Wi-Fi and Bluetooth signals and mapping where this phone observed them.
 
-**Current stage:** Milestone 1 — Android project foundation. The app shell currently includes Map, Nearby, History, and Settings tabs; scanning, persistence, and map rendering are introduced in later milestones.
+**Current stage:** Milestone 2 — Wi-Fi discovery. The app includes Map, Nearby, History, and Settings tabs. Nearby can request a foreground Wi-Fi scan and display SSID (when Android provides it), security classification, signal strength, frequency, and observation time.
 
 ## Product decisions
 
@@ -13,7 +13,15 @@ A local-first Android app for passively discovering nearby Wi-Fi and Bluetooth s
 - Foreground, user-initiated scanning.
 - No joining networks, pairing, connecting, packet capture, or device inspection.
 
-An open Wi-Fi network is not necessarily a public hotspot. Map markers represent where this phone observed a signal, not the exact location of the transmitter.
+An open Wi-Fi network is not necessarily a public hotspot. Map markers will represent where this phone observed a signal, not the exact location of the transmitter.
+
+## Wi-Fi scan behavior
+
+- Android's location permission and Location services must be enabled for Wi-Fi scan results on supported Android versions.
+- Android controls scan frequency and may throttle requests. WhatsAvail reports when fresh results were not provided instead of presenting cached results as new.
+- Scanning is user-initiated and foreground-only. Leaving the app stops the active result session.
+- Raw access-point addresses are not displayed or persisted.
+- Real radio discovery must be tested on a physical Android device; emulator results are not representative.
 
 ## Build requirements
 
@@ -26,15 +34,10 @@ From the repository root:
 
 ```bash
 gradle :app:assembleDebug
+gradle :app:testDebugUnitTest
 ```
 
-The debug APK is written to:
-
-```
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-Open the project in Android Studio and allow Gradle sync to complete, or build from the command line with the requirements above.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project structure
 
