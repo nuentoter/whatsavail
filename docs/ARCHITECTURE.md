@@ -284,7 +284,9 @@ Use fake scanner implementations for repeatable UI and domain tests. Real radio 
 - [x] Add Room, keyed local identifiers, and Wi-Fi observation persistence.
 - [x] Add last-seen grouping, sighting counts, and a confirmed clear-history action.
 - [x] Hash Wi-Fi BSSIDs with a per-install Android Keystore HMAC key before persistence.
-- [ ] Extend persistence to BLE and Bluetooth Classic observations.
+- [x] Extend persistence to BLE and Bluetooth Classic observations in a separate Room table.
+- [x] Add a non-destructive 1-to-2 Room migration and transactional clear-all behavior.
+- [ ] Add instrumented database migration tests and verify on-device that no raw radio addresses or payloads are persisted.
 - [ ] Add database instrumentation tests and schema migration coverage.
 - [ ] Verify on-device that no raw radio addresses or payloads are persisted.
 
