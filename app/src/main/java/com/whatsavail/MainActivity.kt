@@ -585,7 +585,32 @@ private fun WifiHistoryCard(item: WifiHistoryItem) {
 private fun MapPage(repository: WifiObservationRepository) {
     val context = LocalContext.current
     val mapPoints by repository.mapPoints.collectAsState(initial = emptyList())
+    val locationProvider = remember(context) { ObservationLocationProvider(context) }
+    var locationPermissionGranted by remember {
+        mutableStateOf(
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var currentLocation by remember { mutableStateOf<com.whatsavail.data.ObservationLocation?>(null) }
     var mapStyle by remember { mutableStateOf<Style?>(null) }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        locationPermissionGranted =
+            grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        currentLocation = if (locationPermissionGranted) locationProvider.getRecentLocation() else null
+    }
+    LaunchedEffect(Unit) {
+        if (!locationPermissionGranted) {
+            locationPermissionLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+            )
+        } else {
+            currentLocation = locationProvider.getRecentLocation()
+        }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember(context) {
         MapView(context).apply {
@@ -593,12 +618,23 @@ private fun MapPage(repository: WifiObservationRepository) {
             getMapAsync { map ->
                 map.setStyle(Style.Builder().fromUri("asset://styles/osm-raster-style.json")) { loadedStyle ->
                     map.cameraPosition = CameraPosition.Builder()
-                        .target(LatLng(39.8283, -98.5795))
-                        .zoom(3.5)
+                        .target(currentLocation?.let { LatLng(it.latitude, it.longitude) } ?: LatLng(39.8283, -98.5795))
+                        .zoom(if (currentLocation != null) 13.0 else 3.5)
                         .build()
                     mapStyle = loadedStyle
                 }
             }
+        }
+    }
+
+    LaunchedEffect(mapStyle, currentLocation) {
+        val location = currentLocation ?: return@LaunchedEffect
+        mapStyle ?: return@LaunchedEffect
+        mapView.getMapAsync { map ->
+            map.cameraPosition = CameraPosition.Builder()
+                .target(LatLng(location.latitude, location.longitude))
+                .zoom(13.0)
+                .build()
         }
     }
 
@@ -685,6 +721,32 @@ private fun MapPage(repository: WifiObservationRepository) {
 
     Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        if (!locationPermissionGranted) {
+            Card(
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Location access is off", style = MaterialTheme.typography.titleMedium)
+                    Text("Allow location to center the map on this phone and attach recent observation coordinates. Your location stays on this device.", style = MaterialTheme.typography.bodyMedium)
+                    Button(
+                        onClick = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Allow location access") }
+                }
+            }
+        } else if (currentLocation == null) {
+            Surface(
+                modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                shape = MaterialTheme.shapes.small
+            ) {
+                Text("Location allowed · waiting for a recent fix", modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.labelMedium)
+            }
+        }
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -719,7 +781,32 @@ private fun MapPage(repository: WifiObservationRepository) {
 
 @Composable
 private fun SettingsPage(repository: WifiObservationRepository) {
+    val context = LocalContext.current
     val observationCount by repository.observationCount.collectAsState(initial = 0)
+    var locationPermissionGranted by remember {
+        mutableStateOf(
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        locationPermissionGranted =
+            grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    }
+    val bluetoothPermissionsGranted = android.os.Build.VERSION.SDK_INT < 31 ||
+        (context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
+    fun openAndroidAppSettings() {
+        context.startActivity(
+            Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
+        )
+    }
     PageColumn {
         PageHeading("Settings", "Privacy and app preferences.")
         InfoCard(
@@ -734,9 +821,33 @@ private fun SettingsPage(repository: WifiObservationRepository) {
             "No background scanning",
             "Scanning is started by you and runs only while the app is in the foreground."
         )
-        InfoCard(
-            "Permissions",
-            "Wi-Fi scanning uses Android location permission. Bluetooth discovery requests nearby-device scan access and Bluetooth metadata access only when you start a scan. These permissions do not mean WhatsAvail pairs or connects to devices."
-        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Permissions", style = MaterialTheme.typography.titleMedium)
+                Text("Location: ${if (locationPermissionGranted) "Allowed" else "Not allowed"}", style = MaterialTheme.typography.bodyMedium)
+                Button(
+                    onClick = {
+                        locationPermissionLauncher.launch(
+                            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (locationPermissionGranted) "Manage location permission" else "Grant location permission")
+                }
+                Text("Nearby devices: ${if (bluetoothPermissionsGranted) "Allowed" else "Not granted yet"}", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Android asks for Bluetooth access when you start a Bluetooth scan. Use Android app settings to review or change any permission.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(onClick = { openAndroidAppSettings() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open Android app settings")
+                }
+            }
+        }
     }
 }
