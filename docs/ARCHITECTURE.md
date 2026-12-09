@@ -281,9 +281,12 @@ Use fake scanner implementations for repeatable UI and domain tests. Real radio 
 - Add permission-aware partial availability and device-type filters.
 
 ### Milestone 4 — Local history and privacy
-- Add Room, keyed local identifiers, and observation persistence.
-- Add first-seen/last-seen grouping and clear-data control.
-- Verify no raw radio addresses or payloads are persisted.
+- [x] Add Room, keyed local identifiers, and Wi-Fi observation persistence.
+- [x] Add last-seen grouping, sighting counts, and a confirmed clear-history action.
+- [x] Hash Wi-Fi BSSIDs with a per-install Android Keystore HMAC key before persistence.
+- [ ] Extend persistence to BLE and Bluetooth Classic observations.
+- [ ] Add database instrumentation tests and schema migration coverage.
+- [ ] Verify on-device that no raw radio addresses or payloads are persisted.
 
 ### Milestone 5 — OSM map
 - Integrate MapLibre and a compliant OSM-compatible map source.
