@@ -36,7 +36,8 @@ data class BluetoothObservation(
     val rssiDbm: Int?,
     val serviceUuids: List<String>,
     val connectability: BluetoothConnectability,
-    val observedAtMillis: Long
+    val observedAtMillis: Long,
+    val manufacturerIds: List<Int> = emptyList()
 )
 
 data class BluetoothScanOutcome(
@@ -130,7 +131,10 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
                     rssi = result.rssi,
                     uuids = result.scanRecord?.serviceUuids.orEmpty().map { it.uuid.toString() },
                     connectability = if (result.isConnectable) BluetoothConnectability.CONNECTABLE
-                        else BluetoothConnectability.NOT_CONNECTABLE
+                        else BluetoothConnectability.NOT_CONNECTABLE,
+                    manufacturerIds = result.scanRecord?.manufacturerSpecificData?.let { data ->
+                        (0 until data.size()).map { index -> data.keyAt(index) }
+                    }.orEmpty()
                 )
             }
 
@@ -165,7 +169,8 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
                     kind = BluetoothRadioKind.CLASSIC,
                     rssi = rssi,
                     uuids = emptyList(),
-                    connectability = BluetoothConnectability.DISCOVERABLE
+                    connectability = BluetoothConnectability.DISCOVERABLE,
+                    manufacturerIds = emptyList()
                 )
             }
         }
@@ -191,7 +196,8 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
         kind: BluetoothRadioKind,
         rssi: Int?,
         uuids: List<String>,
-        connectability: BluetoothConnectability
+        connectability: BluetoothConnectability,
+        manufacturerIds: List<Int>
     ) {
         val identifier = runCatching { hasher.hashRadioAddress(address) }.getOrNull() ?: return
         val key = "${kind.name}:$identifier"
@@ -204,7 +210,8 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
             rssiDbm = rssi ?: previous?.rssiDbm,
             serviceUuids = (uuids + previous?.serviceUuids.orEmpty()).distinct().take(MAX_SERVICE_UUIDS),
             connectability = connectability,
-            observedAtMillis = System.currentTimeMillis()
+            observedAtMillis = System.currentTimeMillis(),
+            manufacturerIds = (manufacturerIds + previous?.manufacturerIds.orEmpty()).distinct().take(MAX_MANUFACTURER_IDS)
         )
     }
 
@@ -239,5 +246,6 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
     private companion object {
         const val SCAN_DURATION_MILLIS = 12_000L
         const val MAX_SERVICE_UUIDS = 16
+        const val MAX_MANUFACTURER_IDS = 16
     }
 }
