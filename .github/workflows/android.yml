@@ -27,11 +27,12 @@ jobs:
         with:
           gradle-version: "8.13"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # GitHub-hosted Ubuntu runners already include the Android SDK.
+      # Use that installation directly rather than reinstalling cmdline-tools.
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
 
       - name: Assemble debug APK
         run: gradle :app:assembleDebug
