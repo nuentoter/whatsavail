@@ -1,5 +1,6 @@
 package com.whatsavail.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -18,7 +19,7 @@ data class BluetoothObservationEntity(
     val displayName: String,
     val rssiDbm: Int?,
     val serviceUuids: String,
-    val connectability: String,
+    @ColumnInfo(defaultValue = "'UNKNOWN'") val connectability: String,
     val observedAtMillis: Long,
     val latitude: Double?,
     val longitude: Double?,
