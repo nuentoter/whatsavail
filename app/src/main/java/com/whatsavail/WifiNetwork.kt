@@ -12,5 +12,6 @@ data class WifiNetwork(
     val rssiDbm: Int,
     val frequencyMhz: Int,
     val security: WifiSecurity,
-    val observedAtMillis: Long
+    val observedAtMillis: Long,
+    val advertisedCapabilities: String = "Not reported"
 )
