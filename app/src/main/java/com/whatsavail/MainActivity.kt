@@ -434,6 +434,25 @@ private fun NearbyPage(
 
 @Composable
 private fun BluetoothObservationCard(observation: BluetoothObservation) {
+    var showProbeDetails by remember { mutableStateOf(false) }
+    if (showProbeDetails) {
+        AlertDialog(
+            onDismissRequest = { showProbeDetails = false },
+            title = { Text("Passive Bluetooth probe") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Device: ${observation.displayName}")
+                    Text("Radio: ${observation.kind.label}")
+                    Text("Connectability: ${observation.connectability.label}")
+                    Text("Advertised service UUIDs: ${if (observation.serviceUuids.isEmpty()) "None reported" else observation.serviceUuids.joinToString()}")
+                    Text("Manufacturer company IDs: ${if (observation.manufacturerIds.isEmpty()) "None reported" else observation.manufacturerIds.joinToString { "0x%04X".format(it) }}")
+                    Text("Authentication type: Unknown. Bluetooth discovery metadata cannot establish whether pairing, a PIN, or authentication is required.")
+                    Text("This probe only examines metadata already received by Android. It does not connect, pair, challenge, or test access.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showProbeDetails = false }) { Text("Close") } }
+        )
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -459,12 +478,32 @@ private fun BluetoothObservationCard(observation: BluetoothObservation) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Button(onClick = { showProbeDetails = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Probe device")
+            }
         }
     }
 }
 
 @Composable
 private fun WifiNetworkCard(network: WifiNetwork) {
+    var showProbeDetails by remember { mutableStateOf(false) }
+    if (showProbeDetails) {
+        AlertDialog(
+            onDismissRequest = { showProbeDetails = false },
+            title = { Text("Passive Wi-Fi probe") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Network: ${network.ssid}")
+                    Text("Security classification: ${network.security.label}")
+                    Text("Advertised capabilities: ${network.advertisedCapabilities}")
+                    Text("Interpretation: ${WifiSecurityClassifier.describe(network.advertisedCapabilities)}")
+                    Text("This is based on the access point's broadcast scan information. WhatsAvail does not attempt authentication or connect to the network.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { showProbeDetails = false }) { Text("Close") } }
+        )
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -485,6 +524,9 @@ private fun WifiNetworkCard(network: WifiNetwork) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Button(onClick = { showProbeDetails = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Probe security")
+            }
         }
     }
 }
