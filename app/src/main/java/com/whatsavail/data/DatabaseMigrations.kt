@@ -54,3 +54,38 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         )
     }
 }
+
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS assessment_records (
+                id TEXT NOT NULL,
+                startedAtMillis INTEGER NOT NULL,
+                completedAtMillis INTEGER,
+                officerReference TEXT NOT NULL,
+                venueZone TEXT NOT NULL,
+                authorizationReference TEXT NOT NULL,
+                assessmentMode TEXT NOT NULL,
+                radioType TEXT NOT NULL,
+                deviceLocalIdentifier TEXT,
+                deviceDisplayName TEXT,
+                findingCode TEXT NOT NULL,
+                technicalResult TEXT NOT NULL,
+                connectionState TEXT NOT NULL,
+                serviceUuids TEXT NOT NULL,
+                previousRecordDigest TEXT NOT NULL,
+                recordDigest TEXT NOT NULL,
+                PRIMARY KEY(id)
+            )
+            """.trimIndent()
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_assessment_records_startedAtMillis ON assessment_records(startedAtMillis)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_assessment_records_deviceLocalIdentifier ON assessment_records(deviceLocalIdentifier)"
+        )
+    }
+}
