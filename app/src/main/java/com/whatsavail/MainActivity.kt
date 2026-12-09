@@ -249,6 +249,20 @@ private fun NearbyPage(
     }
 
     fun beginBluetoothScan() {
+        if (android.os.Build.VERSION.SDK_INT < 31) {
+            val locationManager = context.getSystemService(LocationManager::class.java)
+            val locationEnabled = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                locationManager.isLocationEnabled
+            } else {
+                locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            }
+            if (!locationEnabled) {
+                bluetoothMessage = "Turn on Location in Android settings before Bluetooth discovery on this Android version."
+                return
+            }
+        }
+        bluetoothObservations = emptyList()
         bluetoothScanning = true
         bluetoothMessage = "Scanning for Bluetooth advertisements and discoverable Classic devices…"
         bluetoothScanner.start { result ->
@@ -285,10 +299,10 @@ private fun NearbyPage(
     }
 
     PageColumn {
-        PageHeading("Nearby", "Discover Wi-Fi signals visible to this phone.")
+        PageHeading("Nearby", "Discover Wi-Fi and Bluetooth signals visible to this phone.")
         InfoCard(
             "Privacy",
-            "WhatsAvail reads Android's Wi-Fi scan metadata only. It does not connect to networks, collect passwords, or inspect network traffic. Radio addresses are transformed locally before storage."
+            "WhatsAvail reads nearby Wi-Fi scan metadata and Bluetooth advertisements/discovery results. It does not join networks, pair, connect, collect passwords, or inspect traffic. Radio addresses are transformed locally before storage."
         )
 
         if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
