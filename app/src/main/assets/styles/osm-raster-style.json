@@ -1,0 +1,22 @@
+{
+  "version": 8,
+  "name": "WhatsAvail OpenStreetMap",
+  "sources": {
+    "osm-standard": {
+      "type": "raster",
+      "tiles": [
+        "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+      ],
+      "tileSize": 256,
+      "maxzoom": 19,
+      "attribution": "© OpenStreetMap contributors"
+    }
+  },
+  "layers": [
+    {
+      "id": "osm-standard-raster",
+      "type": "raster",
+      "source": "osm-standard"
+    }
+  ]
+}
