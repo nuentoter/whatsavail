@@ -49,9 +49,9 @@ internal fun SecurityPage(assessmentDao: AssessmentRecordDao) {
     val findings = AssessmentFinding.entries
     val active = sessionStartedAt != null
 
-    PageColumn {
-        PageHeading("Security", "Officer-led screening and locally retained assessment evidence.")
-        InfoCard("Operational boundary", "This screen records officer-entered observations and test outcomes. It does not initiate Bluetooth connections, pairing, authentication, service reads, audio playback, or device control. Recorded findings are not automatic legal conclusions.")
+    SecurityPageColumn {
+        SecurityPageHeading("Security", "Officer-led screening and locally retained assessment evidence.")
+        SecurityInfoCard("Operational boundary", "This screen records officer-entered observations and test outcomes. It does not initiate Bluetooth connections, pairing, authentication, service reads, audio playback, or device control. Recorded findings are not automatic legal conclusions.")
 
         if (!active) {
             InfoCard("No active session", "Confirm the venue's screening authorization and applicable waiver before beginning.")
@@ -193,5 +193,34 @@ internal fun SecurityPage(assessmentDao: AssessmentRecordDao) {
             },
             dismissButton = { TextButton(onClick = { exportText = null }) { Text("Cancel") } }
         )
+    }
+}
+
+
+@Composable
+private fun SecurityPageColumn(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) { content() }
+}
+
+@Composable
+private fun SecurityPageHeading(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SecurityInfoCard(title: String, description: String) {
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
