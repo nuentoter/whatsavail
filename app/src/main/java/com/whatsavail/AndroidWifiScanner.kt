@@ -141,7 +141,8 @@ class AndroidWifiScanner(context: Context) : Closeable {
             rssiDbm = level,
             frequencyMhz = frequency,
             security = WifiSecurityClassifier.classify(capabilities),
-            observedAtMillis = nowWallMillis - ageMillis
+            observedAtMillis = nowWallMillis - ageMillis,
+            advertisedCapabilities = capabilities ?: "Not reported by Android"
         )
     }
 
