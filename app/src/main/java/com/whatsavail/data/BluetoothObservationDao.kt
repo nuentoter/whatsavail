@@ -17,30 +17,24 @@ interface BluetoothObservationDao {
             localIdentifier,
             kind,
             (
-                SELECT latest.displayName
-                FROM bluetooth_observations AS latest
+                SELECT latest.displayName FROM bluetooth_observations AS latest
                 WHERE latest.localIdentifier = bluetooth_observations.localIdentifier
                   AND latest.kind = bluetooth_observations.kind
-                ORDER BY latest.observedAtMillis DESC, latest.id DESC
-                LIMIT 1
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC LIMIT 1
             ) AS displayName,
             MAX(observedAtMillis) AS lastSeenAtMillis,
             COUNT(*) AS sightingCount,
             (
-                SELECT latest.rssiDbm
-                FROM bluetooth_observations AS latest
+                SELECT latest.rssiDbm FROM bluetooth_observations AS latest
                 WHERE latest.localIdentifier = bluetooth_observations.localIdentifier
                   AND latest.kind = bluetooth_observations.kind
-                ORDER BY latest.observedAtMillis DESC, latest.id DESC
-                LIMIT 1
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC LIMIT 1
             ) AS lastRssiDbm,
             (
-                SELECT latest.serviceUuids
-                FROM bluetooth_observations AS latest
+                SELECT latest.serviceUuids FROM bluetooth_observations AS latest
                 WHERE latest.localIdentifier = bluetooth_observations.localIdentifier
                   AND latest.kind = bluetooth_observations.kind
-                ORDER BY latest.observedAtMillis DESC, latest.id DESC
-                LIMIT 1
+                ORDER BY latest.observedAtMillis DESC, latest.id DESC LIMIT 1
             ) AS serviceUuids
         FROM bluetooth_observations
         GROUP BY localIdentifier, kind
@@ -48,6 +42,17 @@ interface BluetoothObservationDao {
         """
     )
     fun observeHistory(): Flow<List<BluetoothHistoryItem>>
+
+    @Query(
+        """
+        SELECT id, latitude, longitude, accuracyMeters,
+               displayName AS label, kind AS sourceType, observedAtMillis
+        FROM bluetooth_observations
+        WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+        ORDER BY observedAtMillis DESC
+        """
+    )
+    fun observeMapPoints(): Flow<List<ObservationMapPoint>>
 
     @Query("SELECT COUNT(*) FROM bluetooth_observations")
     fun observeObservationCount(): Flow<Int>
