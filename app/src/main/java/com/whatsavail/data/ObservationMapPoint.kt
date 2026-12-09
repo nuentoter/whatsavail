@@ -3,7 +3,8 @@ package com.whatsavail.data
 data class ObservationLocation(
     val latitude: Double,
     val longitude: Double,
-    val accuracyMeters: Float?
+    val accuracyMeters: Float?,
+    val capturedAtMillis: Long
 )
 
 data class ObservationMapPoint(
