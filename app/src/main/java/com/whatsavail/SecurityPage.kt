@@ -220,7 +220,7 @@ private fun SecurityPageHeading(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SecuritySecurityInfoCard(title: String, description: String) {
+private fun SecurityInfoCard(title: String, description: String) {
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
