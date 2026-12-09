@@ -2,7 +2,7 @@
 
 A local-first Android app for passively discovering nearby Wi-Fi and Bluetooth signals and mapping where the phone observed them.
 
-**Current stage:** Milestone 1 — Android project foundation.
+**Current stage:** Milestone 1 — Android project foundation. The app shell currently includes Map, Nearby, History, and Settings tabs; scanning, persistence, and map rendering are introduced in later milestones.
 
 ## Product decisions
 
