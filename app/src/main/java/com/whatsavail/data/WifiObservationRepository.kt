@@ -13,12 +13,18 @@ class WifiObservationRepository(
 ) {
     val history: Flow<List<WifiHistoryItem>> = wifiDao.observeHistory()
     val bluetoothHistory: Flow<List<BluetoothHistoryItem>> = bluetoothDao.observeHistory()
+    val mapPoints: Flow<List<ObservationMapPoint>> = combine(
+        wifiDao.observeMapPoints(),
+        bluetoothDao.observeMapPoints()
+    ) { wifi, bluetooth ->
+        (wifi + bluetooth).sortedByDescending(ObservationMapPoint::observedAtMillis)
+    }
     val observationCount: Flow<Int> = combine(
         wifiDao.observeObservationCount(),
         bluetoothDao.observeObservationCount()
     ) { wifiCount, bluetoothCount -> wifiCount + bluetoothCount }
 
-    suspend fun record(networks: List<WifiNetwork>) {
+    suspend fun record(networks: List<WifiNetwork>, location: ObservationLocation? = null) {
         if (networks.isEmpty()) return
         wifiDao.insertAll(
             networks.map { network ->
@@ -29,13 +35,19 @@ class WifiObservationRepository(
                     rssiDbm = network.rssiDbm,
                     frequencyMhz = network.frequencyMhz,
                     securityLabel = network.security.label,
-                    observedAtMillis = network.observedAtMillis
+                    observedAtMillis = network.observedAtMillis,
+                    latitude = location?.latitude,
+                    longitude = location?.longitude,
+                    accuracyMeters = location?.accuracyMeters
                 )
             }
         )
     }
 
-    suspend fun recordBluetooth(observations: List<BluetoothObservation>) {
+    suspend fun recordBluetooth(
+        observations: List<BluetoothObservation>,
+        location: ObservationLocation? = null
+    ) {
         if (observations.isEmpty()) return
         bluetoothDao.insertAll(
             observations.map { observation ->
@@ -46,7 +58,10 @@ class WifiObservationRepository(
                     displayName = observation.displayName,
                     rssiDbm = observation.rssiDbm,
                     serviceUuids = observation.serviceUuids.distinct().take(16).joinToString("|"),
-                    observedAtMillis = observation.observedAtMillis
+                    observedAtMillis = observation.observedAtMillis,
+                    latitude = location?.latitude,
+                    longitude = location?.longitude,
+                    accuracyMeters = location?.accuracyMeters
                 )
             }
         )
