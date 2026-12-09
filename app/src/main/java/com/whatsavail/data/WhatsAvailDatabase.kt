@@ -8,7 +8,7 @@ import androidx.room.withTransaction
 
 @Database(
     entities = [WifiObservationEntity::class, BluetoothObservationEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class WhatsAvailDatabase : RoomDatabase() {
@@ -33,7 +33,7 @@ abstract class WhatsAvailDatabase : RoomDatabase() {
                     WhatsAvailDatabase::class.java,
                     "whatsavail-local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }
