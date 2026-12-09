@@ -16,7 +16,7 @@ object WifiSecurityClassifier {
     }
 
     fun describe(capabilities: String?): String {
-        if (capabilities.isNullOrBlank() || capabilities == "Not reported") {
+        if (capabilities.isNullOrBlank() || capabilities.startsWith("Not reported", ignoreCase = true)) {
             return "Android did not provide security capability details."
         }
         val value = capabilities.uppercase()
