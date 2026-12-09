@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,14 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
+import com.mapbox.geojson.Feature
+import com.mapbox.geojson.FeatureCollection
+import com.mapbox.geojson.Point
+import com.google.gson.JsonObject
 import java.text.DateFormat
 import java.util.Date
 
@@ -149,7 +158,7 @@ private fun WhatsAvailApp(
             color = MaterialTheme.colorScheme.background
         ) {
             when (selectedTab) {
-                AppTab.Map -> MapPage()
+                AppTab.Map -> MapPage(repository)
                 AppTab.Nearby -> NearbyPage(wifiScanner, bluetoothScanner, repository)
                 AppTab.History -> HistoryPage(repository)
                 AppTab.Settings -> SettingsPage(repository)
@@ -208,6 +217,7 @@ private fun NearbyPage(
     repository: WifiObservationRepository
 ) {
     val context = LocalContext.current
+    val locationProvider = remember(context) { ObservationLocationProvider(context) }
     val scope = rememberCoroutineScope()
     var scanMessage by rememberSaveable {
         mutableStateOf("No Wi-Fi scan has been run yet.")
@@ -255,7 +265,7 @@ private fun NearbyPage(
                     scanMessage = freshnessMessage
                     if (outcome.networks.isNotEmpty()) {
                         scope.launch {
-                            runCatching { repository.record(outcome.networks) }
+                            runCatching { repository.record(outcome.networks, locationProvider.getRecentLocation()) }
                                 .onSuccess {
                                     scanMessage = "$freshnessMessage Saved available sightings to local history."
                                 }
@@ -304,7 +314,7 @@ private fun NearbyPage(
                     bluetoothMessage = "${outcome.message} Found ${outcome.observations.size} device signal(s)."
                     if (outcome.observations.isNotEmpty()) {
                         scope.launch {
-                            runCatching { repository.recordBluetooth(outcome.observations) }
+                            runCatching { repository.recordBluetooth(outcome.observations, locationProvider.getRecentLocation()) }
                                 .onSuccess {
                                     bluetoothMessage += " Saved to local history."
                                 }
@@ -418,7 +428,7 @@ private fun NearbyPage(
         }
 
         Text(
-            "Open means unencrypted, not necessarily public. Signal strength is measured at this phone; a future map pin will mark the observation location, not the transmitter's exact position.",
+            "Open means unencrypted, not necessarily public. Signal strength is measured at this phone; a map pin marks the observation location, not the transmitter's exact position.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -569,20 +579,51 @@ private fun WifiHistoryCard(item: WifiHistoryItem) {
 }
 
 @Composable
-private fun MapPage() {
+private fun MapPage(repository: WifiObservationRepository) {
     val context = LocalContext.current
+    val mapPoints by repository.mapPoints.collectAsState(initial = emptyList())
+    var mapStyle by remember { mutableStateOf<Style?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember(context) {
         MapView(context).apply {
             onCreate(null)
             getMapAsync { map ->
-                map.setStyle(Style.Builder().fromUri("asset://styles/osm-raster-style.json")) {
+                map.setStyle(Style.Builder().fromUri("asset://styles/osm-raster-style.json")) { loadedStyle ->
                     map.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(39.8283, -98.5795))
                         .zoom(3.5)
                         .build()
+                    mapStyle = loadedStyle
                 }
             }
+        }
+    }
+
+    LaunchedEffect(mapStyle, mapPoints) {
+        val style = mapStyle ?: return@LaunchedEffect
+        val features = mapPoints.map { point ->
+            val properties = JsonObject().apply {
+                addProperty("label", point.label)
+                addProperty("sourceType", point.sourceType)
+                addProperty("observedAtMillis", point.observedAtMillis)
+                point.accuracyMeters?.let { addProperty("accuracyMeters", it) }
+            }
+            Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude), properties)
+        }
+        val collection = FeatureCollection.fromFeatures(features)
+        val source = style.getSourceAs<GeoJsonSource>("observation-points")
+        if (source == null) {
+            style.addSource(GeoJsonSource("observation-points", collection))
+            style.addLayer(
+                CircleLayer("observation-circles", "observation-points").withProperties(
+                    PropertyFactory.circleColor("#2563EB"),
+                    PropertyFactory.circleRadius(6f),
+                    PropertyFactory.circleStrokeColor("#FFFFFF"),
+                    PropertyFactory.circleStrokeWidth(1.5f)
+                )
+            )
+        } else {
+            source.setGeoJson(collection)
         }
     }
 
@@ -628,6 +669,19 @@ private fun MapPage() {
 
     Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            shape = MaterialTheme.shapes.small
+        ) {
+            Text(
+                "${mapPoints.size} mapped sightings · pins show where this phone observed signals",
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
