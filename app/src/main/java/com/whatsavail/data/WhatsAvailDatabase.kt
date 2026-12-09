@@ -7,13 +7,14 @@ import androidx.room.RoomDatabase
 import androidx.room.withTransaction
 
 @Database(
-    entities = [WifiObservationEntity::class, BluetoothObservationEntity::class],
-    version = 4,
+    entities = [WifiObservationEntity::class, BluetoothObservationEntity::class, AssessmentRecordEntity::class],
+    version = 5,
     exportSchema = false
 )
 abstract class WhatsAvailDatabase : RoomDatabase() {
     abstract fun wifiObservationDao(): WifiObservationDao
     abstract fun bluetoothObservationDao(): BluetoothObservationDao
+    abstract fun assessmentRecordDao(): AssessmentRecordDao
 
     suspend fun clearAllObservations() {
         withTransaction {
@@ -33,7 +34,7 @@ abstract class WhatsAvailDatabase : RoomDatabase() {
                     WhatsAvailDatabase::class.java,
                     "whatsavail-local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }
