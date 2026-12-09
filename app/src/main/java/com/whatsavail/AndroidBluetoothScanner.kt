@@ -22,12 +22,20 @@ enum class BluetoothRadioKind(val label: String) {
     CLASSIC("Bluetooth Classic")
 }
 
+enum class BluetoothConnectability(val label: String) {
+    CONNECTABLE("Connectable · pairing/authentication may still be required"),
+    NOT_CONNECTABLE("Not connectable"),
+    DISCOVERABLE("Discoverable · connection requirements unknown"),
+    UNKNOWN("Connection availability unknown")
+}
+
 data class BluetoothObservation(
     val localIdentifier: String,
     val displayName: String,
     val kind: BluetoothRadioKind,
     val rssiDbm: Int?,
     val serviceUuids: List<String>,
+    val connectability: BluetoothConnectability,
     val observedAtMillis: Long
 )
 
@@ -120,7 +128,9 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
                     name = result.scanRecord?.deviceName,
                     kind = BluetoothRadioKind.BLE,
                     rssi = result.rssi,
-                    uuids = result.scanRecord?.serviceUuids.orEmpty().map { it.uuid.toString() }
+                    uuids = result.scanRecord?.serviceUuids.orEmpty().map { it.uuid.toString() },
+                    connectability = if (result.isConnectable) BluetoothConnectability.CONNECTABLE
+                        else BluetoothConnectability.NOT_CONNECTABLE
                 )
             }
 
@@ -154,7 +164,8 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
                     name = deviceName,
                     kind = BluetoothRadioKind.CLASSIC,
                     rssi = rssi,
-                    uuids = emptyList()
+                    uuids = emptyList(),
+                    connectability = BluetoothConnectability.DISCOVERABLE
                 )
             }
         }
@@ -179,7 +190,8 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
         name: String?,
         kind: BluetoothRadioKind,
         rssi: Int?,
-        uuids: List<String>
+        uuids: List<String>,
+        connectability: BluetoothConnectability
     ) {
         val identifier = runCatching { hasher.hashRadioAddress(address) }.getOrNull() ?: return
         val key = "${kind.name}:$identifier"
@@ -191,6 +203,7 @@ class AndroidBluetoothScanner(context: Context) : Closeable {
             kind = kind,
             rssiDbm = rssi ?: previous?.rssiDbm,
             serviceUuids = (uuids + previous?.serviceUuids.orEmpty()).distinct().take(MAX_SERVICE_UUIDS),
+            connectability = connectability,
             observedAtMillis = System.currentTimeMillis()
         )
     }
