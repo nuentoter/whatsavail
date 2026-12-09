@@ -56,27 +56,31 @@ private enum class AppTab(val label: String, val marker: String) {
 
 class MainActivity : ComponentActivity() {
     private lateinit var wifiScanner: AndroidWifiScanner
+    private lateinit var bluetoothScanner: AndroidBluetoothScanner
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         wifiScanner = AndroidWifiScanner(this)
+        bluetoothScanner = AndroidBluetoothScanner(this)
         val repository = WifiObservationRepository(
             WhatsAvailDatabase.getInstance(this).wifiObservationDao()
         )
         setContent {
             MaterialTheme {
-                WhatsAvailApp(wifiScanner, repository)
+                WhatsAvailApp(wifiScanner, bluetoothScanner, repository)
             }
         }
     }
 
     override fun onStop() {
         wifiScanner.stop()
+        bluetoothScanner.stop()
         super.onStop()
     }
 
     override fun onDestroy() {
         wifiScanner.close()
+        bluetoothScanner.close()
         super.onDestroy()
     }
 }
@@ -84,6 +88,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun WhatsAvailApp(
     wifiScanner: AndroidWifiScanner,
+    bluetoothScanner: AndroidBluetoothScanner,
     repository: WifiObservationRepository
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Map) }
@@ -110,7 +115,7 @@ private fun WhatsAvailApp(
         ) {
             when (selectedTab) {
                 AppTab.Map -> MapPlaceholder()
-                AppTab.Nearby -> NearbyPage(wifiScanner, repository)
+                AppTab.Nearby -> NearbyPage(wifiScanner, bluetoothScanner, repository)
                 AppTab.History -> HistoryPage(repository)
                 AppTab.Settings -> SettingsPage(repository)
             }
@@ -164,6 +169,7 @@ private fun InfoCard(title: String, description: String) {
 @Composable
 private fun NearbyPage(
     wifiScanner: AndroidWifiScanner,
+    bluetoothScanner: AndroidBluetoothScanner,
     repository: WifiObservationRepository
 ) {
     val context = LocalContext.current
@@ -173,6 +179,9 @@ private fun NearbyPage(
     }
     var isScanning by rememberSaveable { mutableStateOf(false) }
     var networks by remember { mutableStateOf(emptyList<WifiNetwork>()) }
+    var bluetoothMessage by rememberSaveable { mutableStateOf("Bluetooth has not been scanned yet.") }
+    var bluetoothObservations by remember { mutableStateOf(emptyList<BluetoothObservation>()) }
+    var bluetoothScanning by rememberSaveable { mutableStateOf(false) }
 
     fun beginScan() {
         val locationManager = context.getSystemService(LocationManager::class.java)
@@ -235,6 +244,31 @@ private fun NearbyPage(
         else scanMessage = "Location permission is needed for Android Wi-Fi scan results. You can still use the other app sections."
     }
 
+    fun beginBluetoothScan() {
+        bluetoothScanning = true
+        bluetoothMessage = "Scanning for Bluetooth advertisements and discoverable Classic devices…"
+        bluetoothScanner.start { result ->
+            bluetoothScanning = false
+            result.fold(
+                onSuccess = { outcome ->
+                    bluetoothObservations = outcome.observations
+                    bluetoothMessage = "${outcome.message} Found ${outcome.observations.size} device signal(s)."
+                },
+                onFailure = { error ->
+                    bluetoothMessage = error.message ?: "Bluetooth discovery could not be completed."
+                }
+            )
+        }
+    }
+
+    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants.values.all { it }
+        if (granted) beginBluetoothScan()
+        else bluetoothMessage = "Bluetooth scan and nearby-device permissions are needed for Bluetooth discovery. No pairing or connection is performed."
+    }
+
     PageColumn {
         PageHeading("Nearby", "Discover Wi-Fi signals visible to this phone.")
         InfoCard(
@@ -271,6 +305,42 @@ private fun NearbyPage(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        InfoCard(
+            "Bluetooth discovery",
+            "Looks for BLE advertisements and Bluetooth Classic devices that are discoverable to this phone. Non-discoverable Classic devices will not appear. WhatsAvail does not pair or connect."
+        )
+        Button(
+            onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    val required = arrayOf(
+                        Manifest.permission.BLUETOOTH_SCAN,
+                        Manifest.permission.BLUETOOTH_CONNECT
+                    )
+                    val missing = required.filter {
+                        context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+                    }
+                    if (missing.isEmpty()) beginBluetoothScan()
+                    else bluetoothPermissionLauncher.launch(missing.toTypedArray())
+                } else if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                } else {
+                    beginBluetoothScan()
+                }
+            },
+            enabled = !bluetoothScanning,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (bluetoothScanning) "Scanning Bluetooth…" else "Scan nearby Bluetooth")
+        }
+        Text(
+            bluetoothMessage,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        bluetoothObservations.forEach { observation ->
+            BluetoothObservationCard(observation)
+        }
+
         if (networks.isNotEmpty()) {
             Text(
                 "${networks.size} access point${if (networks.size == 1) "" else "s"}",
@@ -292,6 +362,36 @@ private fun NearbyPage(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun BluetoothObservationCard(observation: BluetoothObservation) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(observation.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(observation.kind.label, style = MaterialTheme.typography.bodyMedium)
+            observation.rssiDbm?.let { Text("$it dBm", style = MaterialTheme.typography.bodyMedium) }
+            if (observation.serviceUuids.isNotEmpty()) {
+                Text(
+                    "${observation.serviceUuids.size} advertised service UUID(s)",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Text(
+                "Observed ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(observation.observedAtMillis))}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -441,7 +541,7 @@ private fun SettingsPage(repository: WifiObservationRepository) {
         )
         InfoCard(
             "Permissions",
-            "Wi-Fi discovery uses Android's location permission because the platform requires it for scan results. Bluetooth permissions will be requested when Bluetooth discovery is introduced."
+            "Wi-Fi scanning uses Android location permission. Bluetooth discovery requests nearby-device scan access and Bluetooth metadata access only when you start a scan. These permissions do not mean WhatsAvail pairs or connects to devices."
         )
     }
 }
