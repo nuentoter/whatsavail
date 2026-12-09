@@ -11,10 +11,12 @@ import javax.crypto.Mac
  * The original address is never returned or persisted.
  */
 class LocalIdentifierHasher {
-    fun hashWifiBssid(bssid: String): String {
-        val normalized = bssid.trim().lowercase()
+    fun hashWifiBssid(bssid: String): String = hashRadioAddress(bssid)
+
+    fun hashRadioAddress(address: String): String {
+        val normalized = address.trim().lowercase()
         require(normalized.isNotEmpty() && normalized != "02:00:00:00:00:00") {
-            "A usable Wi-Fi identifier is not available."
+            "A usable radio identifier is not available."
         }
         val mac = Mac.getInstance(HMAC_ALGORITHM)
         mac.init(getOrCreateKey())
