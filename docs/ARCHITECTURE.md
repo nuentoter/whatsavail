@@ -291,9 +291,13 @@ Use fake scanner implementations for repeatable UI and domain tests. Real radio 
 - [ ] Verify on-device that no raw radio addresses or payloads are persisted.
 
 ### Milestone 5 — OSM map
-- Integrate MapLibre and a compliant OSM-compatible map source.
-- Add attribution, markers, clustering, filters, and location uncertainty.
-- Verify behavior with missing location and offline connectivity.
+- [x] Integrate MapLibre Native Android with the OpenGL renderer.
+- [x] Add the standard OSM raster style, visible clickable attribution, stable app User-Agent, and HTTP tile cache.
+- [ ] Capture a fresh phone location when available and store nullable coordinates/accuracy with Wi-Fi and Bluetooth observations.
+- [ ] Render observation-location markers, clustering, radio-type filters, and location uncertainty.
+- [ ] Verify behavior with missing location and offline connectivity.
+
+The standard OSM tile endpoint is a best-effort community service. Follow its tile policy: identify requests, honor caching, keep attribution visible, and do not bulk-download or prefetch tiles.
 
 ### Milestone 6 — Polish and release checks
 - Tune battery use and scan duration.
