@@ -54,17 +54,17 @@ internal fun SecurityPage(assessmentDao: AssessmentRecordDao) {
 
     SecurityPageColumn {
         SecurityPageHeading("Security", "Officer-led screening and locally retained assessment evidence.")
-        SecurityInfoCard("Operational boundary", "This screen records officer-entered observations and test outcomes. It does not initiate Bluetooth connections, pairing, authentication, service reads, audio playback, or device control. Recorded findings are not automatic legal conclusions.")
+        SecuritySecurityInfoCard("Operational boundary", "This screen records officer-entered observations and test outcomes. It does not initiate Bluetooth connections, pairing, authentication, service reads, audio playback, or device control. Recorded findings are not automatic legal conclusions.")
 
         if (!active) {
-            InfoCard("No active session", "Confirm the venue's screening authorization and applicable waiver before beginning.")
+            SecurityInfoCard("No active session", "Confirm the venue's screening authorization and applicable waiver before beginning.")
             Button(onClick = {
                 sessionStartedAt = System.currentTimeMillis()
                 sessionId = UUID.randomUUID().toString()
                 status = "Session started. Record findings as they are observed."
             }, modifier = Modifier.fillMaxWidth()) { Text("Start screening session") }
         } else {
-            InfoCard("Active session", "Session ${sessionId.take(8)} · started ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(sessionStartedAt!!))}")
+            SecurityInfoCard("Active session", "Session ${sessionId.take(8)} · started ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(sessionStartedAt!!))}")
             OutlinedTextField(officer, { officer = it }, label = { Text("Officer reference *") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(zone, { zone = it }, label = { Text("Venue / screening zone *") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(authorization, { authorization = it }, label = { Text("Waiver / authorization reference *") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -133,7 +133,7 @@ internal fun SecurityPage(assessmentDao: AssessmentRecordDao) {
         Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Evidence records (${records.size})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         if (records.isEmpty()) {
-            InfoCard("No assessment records", "Start a session and save an observation to create a local record.")
+            SecurityInfoCard("No assessment records", "Start a session and save an observation to create a local record.")
         } else {
             Button(onClick = {
                 exportText = buildString {
@@ -220,7 +220,7 @@ private fun SecurityPageHeading(title: String, subtitle: String) {
 }
 
 @Composable
-private fun SecurityInfoCard(title: String, description: String) {
+private fun SecuritySecurityInfoCard(title: String, description: String) {
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
