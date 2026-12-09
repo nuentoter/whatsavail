@@ -58,6 +58,7 @@ class WifiObservationRepository(
                     displayName = observation.displayName,
                     rssiDbm = observation.rssiDbm,
                     serviceUuids = observation.serviceUuids.distinct().take(16).joinToString("|"),
+                    connectability = observation.connectability.name,
                     observedAtMillis = observation.observedAtMillis,
                     latitude = location.takeIf { it.isFreshFor(observation.observedAtMillis) }?.latitude,
                     longitude = location.takeIf { it.isFreshFor(observation.observedAtMillis) }?.longitude,
