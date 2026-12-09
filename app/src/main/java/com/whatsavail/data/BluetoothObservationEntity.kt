@@ -18,5 +18,8 @@ data class BluetoothObservationEntity(
     val displayName: String,
     val rssiDbm: Int?,
     val serviceUuids: String,
-    val observedAtMillis: Long
+    val observedAtMillis: Long,
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyMeters: Float?
 )
