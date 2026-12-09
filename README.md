@@ -2,7 +2,7 @@
 
 A local-first Android app for discovering nearby Wi-Fi and Bluetooth signals and mapping where this phone observed them.
 
-**Current stage:** Foreground Wi-Fi and Bluetooth discovery with on-device history. Nearby can request Wi-Fi scans and a bounded Bluetooth scan for BLE advertisements and discoverable Classic devices. Both radio types are saved locally and grouped in History.
+**Current stage:** Foreground Wi-Fi and Bluetooth discovery with on-device history. Nearby can request Wi-Fi scans and a bounded Bluetooth scan for BLE advertisements and discoverable Classic devices. Both radio types are saved locally and grouped in History. A recent last-known phone location can be attached to each sighting, and coordinate-bearing sightings are shown as map pins.
 
 ## Product decisions
 
@@ -13,7 +13,7 @@ A local-first Android app for discovering nearby Wi-Fi and Bluetooth signals and
 - Foreground, user-initiated scanning.
 - No joining networks, pairing, connecting, packet capture, or device inspection.
 
-An open Wi-Fi network is not necessarily a public hotspot. Map markers will represent where this phone observed a signal, not the exact location of the transmitter.
+An open Wi-Fi network is not necessarily a public hotspot. Map markers represent where this phone observed a signal, not the exact location of the transmitter. Location capture is optional and never blocks saving an observation.
 
 ## Wi-Fi scan and local history
 
@@ -23,7 +23,9 @@ An open Wi-Fi network is not necessarily a public hotspot. Map markers will repr
 - Wi-Fi BSSIDs are transformed immediately with a per-install Android Keystore HMAC key. Raw addresses are not persisted.
 - Room stores local sightings and groups repeated observations into a history summary. The History tab includes a confirmation step before clearing saved Wi-Fi sightings.
 - The identifier key is local to this installation; reinstalling the app or clearing its Keystore state can break grouping continuity.
-- No phone coordinates are stored yet. The Map tab now renders the OpenStreetMap raster basemap; location-aware observation pins are the next map task.
+- When a recent Android last-known location is available and its timestamp is close to the radio observation time, its coordinates and reported accuracy are stored with that sighting. Old cached Wi-Fi results are deliberately left unmapped rather than assigned a newer phone location.
+- Location is read only as part of a user-initiated foreground scan. WhatsAvail does not request continuous updates or track the phone in the background. Observations without a suitable fix are still saved without coordinates.
+- The Map tab renders the OpenStreetMap raster basemap and pins coordinate-bearing Wi-Fi/Bluetooth observations. A pin marks the phone's observation location, not the transmitter's exact location.
 - Real radio discovery must be tested on a physical Android device; emulator results are not representative.
 
 ## Map tiles and attribution
@@ -60,7 +62,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 2. Wi-Fi discovery
 3. BLE and Bluetooth Classic discovery (initial foreground implementation; device validation pending)
 4. Local history and privacy foundations (Wi-Fi and Bluetooth persistence implemented; migration/device tests pending)
-5. OpenStreetMap map (MapLibre basemap implemented; observation-location capture and markers pending)
+5. OpenStreetMap map (MapLibre basemap, optional observation coordinates, and local observation pins implemented; physical-device validation pending)
 6. Polish and release checks
 
 See [the architecture document](docs/ARCHITECTURE.md) for implementation boundaries, data model, permissions, and testing strategy.
