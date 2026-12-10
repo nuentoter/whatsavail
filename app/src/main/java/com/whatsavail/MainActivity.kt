@@ -109,8 +109,18 @@ class MainActivity : ComponentActivity() {
             database
         )
         setContent {
-            MaterialTheme {
-                WhatsAvailApp(wifiScanner, bluetoothScanner, repository, database.assessmentRecordDao())
+            val preferences = remember { getSharedPreferences("appearance", MODE_PRIVATE) }
+            var themeMode by remember { mutableStateOf(preferences.getString("mode", "system") ?: "system") }
+            var colorTheme by remember { mutableStateOf(preferences.getString("palette", "ocean") ?: "ocean") }
+            WhatsAvailTheme(themeMode, colorTheme) {
+                WhatsAvailApp(
+                    wifiScanner, bluetoothScanner, repository, database.assessmentRecordDao(),
+                    themeMode, colorTheme
+                ) { mode, palette ->
+                    themeMode = mode
+                    colorTheme = palette
+                    preferences.edit().putString("mode", mode).putString("palette", palette).apply()
+                }
             }
         }
     }
@@ -133,7 +143,10 @@ private fun WhatsAvailApp(
     wifiScanner: AndroidWifiScanner,
     bluetoothScanner: AndroidBluetoothScanner,
     repository: WifiObservationRepository,
-    assessmentDao: AssessmentRecordDao
+    assessmentDao: AssessmentRecordDao,
+    themeMode: String,
+    colorTheme: String,
+    onAppearanceChange: (String, String) -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.Map) }
 
@@ -158,11 +171,11 @@ private fun WhatsAvailApp(
             color = MaterialTheme.colorScheme.background
         ) {
             when (selectedTab) {
-                AppTab.Map -> MapPage(repository)
+                AppTab.Map -> MapPage(repository, wifiScanner, bluetoothScanner)
                 AppTab.Nearby -> NearbyPage(wifiScanner, bluetoothScanner, repository)
                 AppTab.History -> HistoryPage(repository)
                 AppTab.Security -> SecurityPage(assessmentDao)
-                AppTab.Settings -> SettingsPage(repository)
+                AppTab.Settings -> SettingsPage(repository, themeMode, colorTheme, onAppearanceChange)
             }
         }
     }
@@ -628,7 +641,7 @@ private fun WifiHistoryCard(item: WifiHistoryItem) {
 }
 
 @Composable
-private fun MapPage(repository: WifiObservationRepository) {
+private fun MapPage(repository: WifiObservationRepository, wifiScanner: AndroidWifiScanner, bluetoothScanner: AndroidBluetoothScanner) {
     val context = LocalContext.current
     val mapPoints by repository.mapPoints.collectAsState(initial = emptyList())
     val locationProvider = remember(context) { ObservationLocationProvider(context) }
@@ -640,6 +653,15 @@ private fun MapPage(repository: WifiObservationRepository) {
     }
     var currentLocation by remember { mutableStateOf<com.whatsavail.data.ObservationLocation?>(null) }
     var mapStyle by remember { mutableStateOf<Style?>(null) }
+    var liveScanning by rememberSaveable { mutableStateOf(false) }
+    var liveStatus by rememberSaveable { mutableStateOf("Live scanning is off.") }
+    val scope = rememberCoroutineScope()
+    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        liveScanning = true
+        if (!grants.values.all { it }) liveStatus = "Bluetooth permission denied; Wi-Fi scanning may still run."
+    }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -658,6 +680,39 @@ private fun MapPage(repository: WifiObservationRepository) {
         }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(liveScanning) {
+        if (!liveScanning) return@LaunchedEffect
+        liveStatus = "Live scanning · checking nearby radios…"
+        while (liveScanning) {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    wifiScanner.start { result ->
+                        result.onSuccess { outcome ->
+                            if (outcome.networks.isNotEmpty()) scope.launch {
+                                runCatching { repository.record(outcome.networks, locationProvider.getRecentLocation()) }
+                            }
+                            liveStatus = if (outcome.resultsUpdated) "Wi-Fi refreshed · " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+                                else "Wi-Fi may be cached · Android scan limits apply."
+                        }.onFailure { if (liveScanning) liveStatus = it.message ?: "Wi-Fi scan unavailable." }
+                    }
+                } else liveStatus = "Location permission is required for Wi-Fi scan results."
+                val bluetoothAllowed = android.os.Build.VERSION.SDK_INT < 31 ||
+                    (context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
+                        context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
+                if (bluetoothAllowed) {
+                    bluetoothScanner.start { result ->
+                        result.onSuccess { outcome ->
+                            if (outcome.observations.isNotEmpty()) scope.launch {
+                                runCatching { repository.recordBluetooth(outcome.observations, locationProvider.getRecentLocation()) }
+                            }
+                            liveStatus = outcome.message + " · " + outcome.observations.size + " Bluetooth signal(s)"
+                        }.onFailure { if (liveScanning) liveStatus = it.message ?: "Bluetooth scan unavailable." }
+                    }
+                }
+            }
+            kotlinx.coroutines.delay(30_000L)
+        }
+    }
     val mapView = remember(context) {
         MapView(context).apply {
             onCreate(null)
@@ -800,6 +855,35 @@ private fun MapPage(repository: WifiObservationRepository) {
 
     Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        Surface(
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(10.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            shape = MaterialTheme.shapes.medium
+        ) {
+            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                    onClick = {
+                        if (liveScanning) {
+                            liveScanning = false
+                            wifiScanner.stop()
+                            bluetoothScanner.stop()
+                            liveStatus = "Live scanning stopped."
+                        } else if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            val required = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+                            val missing = required.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                            if (missing.isEmpty()) liveScanning = true else bluetoothPermissionLauncher.launch(missing)
+                        } else liveScanning = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (liveScanning) "Stop live map scanning" else "Start live map scanning") }
+                Text(liveStatus, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    "Runs only while WhatsAvail is open. Android may throttle Wi-Fi refreshes; pins show observation locations, not exact transmitter positions.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         if (!locationPermissionGranted) {
             Card(
                 modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp)
@@ -859,7 +943,7 @@ private fun MapPage(repository: WifiObservationRepository) {
 }
 
 @Composable
-private fun SettingsPage(repository: WifiObservationRepository) {
+private fun SettingsPage(repository: WifiObservationRepository, themeMode: String, colorTheme: String, onAppearanceChange: (String, String) -> Unit) {
     val context = LocalContext.current
     val observationCount by repository.observationCount.collectAsState(initial = 0)
     var locationPermissionGranted by remember {
@@ -888,6 +972,31 @@ private fun SettingsPage(repository: WifiObservationRepository) {
     }
     PageColumn {
         PageHeading("Settings", "Privacy and app preferences.")
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Appearance", style = MaterialTheme.typography.titleMedium)
+                Text("Display mode", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (value, label) ->
+                        TextButton(onClick = { onAppearanceChange(value, colorTheme) }) {
+                            Text(if (themeMode == value) "✓ $label" else label)
+                        }
+                    }
+                }
+                Text("Color theme", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("ocean" to "Ocean", "forest" to "Forest", "sunset" to "Sunset", "violet" to "Violet").forEach { (value, label) ->
+                        TextButton(onClick = { onAppearanceChange(themeMode, value) }) {
+                            Text(if (colorTheme == value) "✓ $label" else label)
+                        }
+                    }
+                }
+                Text("Changes apply immediately and are saved on this device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         InfoCard(
             "Stored on this device",
             "WhatsAvail has no account, cloud sync, crowdsourced database, analytics, or advertising SDK."
