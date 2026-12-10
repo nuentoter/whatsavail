@@ -871,7 +871,7 @@ private fun MapPage(repository: WifiObservationRepository, wifiScanner: AndroidW
                         } else if (android.os.Build.VERSION.SDK_INT >= 31) {
                             val required = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
                             val missing = required.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-                            if (missing.isEmpty()) liveScanning = true else bluetoothPermissionLauncher.launch(missing)
+                            if (missing.isEmpty()) liveScanning = true else bluetoothPermissionLauncher.launch(missing.toTypedArray())
                         } else liveScanning = true
                     },
                     modifier = Modifier.fillMaxWidth()
